@@ -1,0 +1,6 @@
+# Wokwi Library List (Automatically used by Wokwi.com in the browser)
+Adafruit GFX Library
+Adafruit ILI9341
+Adafruit NeoPixel
+ArduinoJson
+QRCode

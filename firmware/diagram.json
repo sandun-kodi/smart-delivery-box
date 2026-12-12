@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "author": "CO3060 Smart Parcel Drop-Box Team (EP-01)",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-text",
+      "id": "lbl_title",
+      "top": -235,
+      "left": -120,
+      "attrs": {
+        "text": "SMART PARCEL DROP-BOX (EP-01 BASE CIRCUIT)\nFlip the Door Switch or type 1, 2, 3, 0 in Serial Monitor!"
+      }
+    },
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "top": -40,
+      "left": -10,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_lcd",
+      "top": -185,
+      "left": 185,
+      "attrs": { "text": "FRONT COLOR DISPLAY\n(Instructions & COD QR)" }
+    },
+    {
+      "type": "wokwi-ili9341",
+      "id": "lcd1",
+      "top": -140,
+      "left": 180,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_ring",
+      "top": -185,
+      "left": 455,
+      "attrs": { "text": "RGB STATUS RING\n(Blue/Amber/Green/Red)" }
+    },
+    {
+      "type": "wokwi-led-ring",
+      "id": "ring1",
+      "top": -135,
+      "left": 465,
+      "attrs": { "pixels": "16" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_switch",
+      "top": -95,
+      "left": -250,
+      "attrs": { "text": "PARCEL DOOR SWITCH\n(Left=Closed, Right=Open)" }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_hatch",
+      "top": -45,
+      "left": -190,
+      "attrs": { "value": "0" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_buzzer",
+      "top": 55,
+      "left": -220,
+      "attrs": { "text": "AUDIO BUZZER" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": 80,
+      "left": -195,
+      "attrs": { "volume": "0.15" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_leds",
+      "top": 65,
+      "left": 445,
+      "attrs": { "text": "OUTPUT INDICATORS:\nGreen=Lock | White=Flash | Red=Siren" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_lock",
+      "top": 115,
+      "left": 465,
+      "attrs": { "color": "limegreen", "label": "LOCK" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_flash",
+      "top": 115,
+      "left": 530,
+      "attrs": { "color": "white", "label": "FLASH" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_siren",
+      "top": 115,
+      "left": 595,
+      "attrs": { "color": "red", "label": "SIREN" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "esp:3V3.1", "lcd1:VCC", "red", [ "v-20", "h110" ] ],
+    [ "esp:GND.1", "lcd1:GND", "black", [ "v-10", "h120" ] ],
+    [ "esp:47", "lcd1:CS", "green", [ "h55" ] ],
+    [ "esp:48", "lcd1:D/C", "cyan", [ "h65" ] ],
+    [ "esp:14", "lcd1:MOSI", "orange", [ "h-25", "v-155", "h240" ] ],
+    [ "esp:21", "lcd1:SCK", "purple", [ "h-35", "v-165", "h260" ] ],
+    [ "esp:3V3.1", "lcd1:LED", "red", [ "v-20", "h140" ] ],
+    [ "esp:3V3.1", "lcd1:RST", "red", [ "v-20", "h125" ] ],
+
+    [ "esp:5V", "ring1:VCC", "red", [ "v30", "h410" ] ],
+    [ "esp:GND.2", "ring1:GND", "black", [ "h380" ] ],
+    [ "esp:46", "ring1:DIN", "gold", [ "h-45", "v-175", "h520" ] ],
+
+    [ "sw_hatch:1", "esp:GND.1", "black", [ "v20", "h90" ] ],
+    [ "sw_hatch:2", "esp:3", "limegreen", [ "v10", "h95" ] ],
+    [ "sw_hatch:3", "esp:3V3.1", "red", [ "v0", "h85" ] ],
+
+    [ "bz1:1", "esp:45", "magenta", [ "v35", "h240" ] ],
+    [ "bz1:2", "esp:GND.1", "black", [ "v25", "h95" ] ],
+
+    [ "esp:40", "led_lock:A", "limegreen", [ "h340" ] ],
+    [ "led_lock:C", "esp:GND.2", "black", [ "v25" ] ],
+
+    [ "esp:41", "led_flash:A", "gray", [ "h405" ] ],
+    [ "led_flash:C", "esp:GND.2", "black", [ "v25" ] ],
+
+    [ "esp:42", "led_siren:A", "red", [ "h470" ] ],
+    [ "led_siren:C", "esp:GND.2", "black", [ "v25" ] ]
+  ],
+  "dependencies": {}
+}

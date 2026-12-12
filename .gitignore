@@ -1,0 +1,16 @@
+# PlatformIO build outputs & downloaded libraries (rebuilt via `pio run`)
+firmware/.pio/
+.pio/
+
+# Temporary Office / OS lock files
+~$*
+Thumbs.db
+.DS_Store
+
+# Python / Backend environments (for upcoming EPs)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite3
+.env
