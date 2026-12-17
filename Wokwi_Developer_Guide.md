@@ -39,8 +39,6 @@ Wokwi inside the IDE does not compile C++ code on its own—it runs the compiled
    ```
    *(Or click the green **Play `▶`** button in the diagram tab.)*
 
-> **Zero-Install Browser Fallback (Optional):** If a teammate wants a quick look without installing PlatformIO locally, open https://wokwi.com/projects/new/esp32-s3, paste [`firmware/wokwi_browser_ready/sketch.ino`](firmware/wokwi_browser_ready/sketch.ino) into `sketch.ino`, paste [`firmware/diagram.json`](firmware/diagram.json) into `diagram.json`, add `Adafruit ILI9341` + `Adafruit NeoPixel` in `Library Manager`, and press **Play `▶`**.
-
 ---
 
 ## 2. EP-by-EP Implementation & Testing Log

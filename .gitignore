@@ -1,3 +1,6 @@
+# Archived older/duplicate local files (not pushed to GitHub)
+other/
+
 # PlatformIO build outputs & downloaded libraries (rebuilt via `pio run`)
 firmware/.pio/
 .pio/
