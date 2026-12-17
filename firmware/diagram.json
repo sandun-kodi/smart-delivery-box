@@ -1,141 +1,221 @@
 {
   "version": 1,
-  "author": "CO3060 Smart Parcel Drop-Box Team (EP-01)",
+  "author": "CO3060 Smart Parcel Drop-Box Team (EP-02)",
   "editor": "wokwi",
   "parts": [
     {
       "type": "wokwi-text",
       "id": "lbl_title",
-      "top": -235,
-      "left": -120,
+      "top": -240,
+      "left": -280,
       "attrs": {
-        "text": "SMART PARCEL DROP-BOX (EP-01 BASE CIRCUIT)\nFlip the Door Switch or type 1, 2, 3, 0 in Serial Monitor!"
+        "text": "SMART PARCEL DROP-BOX (EP-02 SENSORS & INPUT HAL)\nClick Keypad, drag Scale/IMU/Fill sliders, or type DEX-LK-884199 in Serial!"
       }
     },
     {
       "type": "board-esp32-s3-devkitc-1",
       "id": "esp",
-      "top": -40,
-      "left": -10,
+      "top": -55,
+      "left": -15,
       "attrs": {}
     },
     {
       "type": "wokwi-text",
       "id": "lbl_lcd",
       "top": -185,
-      "left": 185,
-      "attrs": { "text": "FRONT COLOR DISPLAY\n(Instructions & COD QR)" }
+      "left": 205,
+      "attrs": { "text": "FRONT COLOR DISPLAY\n(Live Sensor Cockpit)" }
     },
     {
       "type": "wokwi-ili9341",
       "id": "lcd1",
       "top": -140,
-      "left": 180,
+      "left": 200,
       "attrs": {}
     },
     {
       "type": "wokwi-text",
       "id": "lbl_ring",
       "top": -185,
-      "left": 455,
+      "left": 480,
       "attrs": { "text": "RGB STATUS RING\n(Blue/Amber/Green/Red)" }
     },
     {
       "type": "wokwi-led-ring",
       "id": "ring1",
-      "top": -135,
-      "left": 465,
+      "top": -140,
+      "left": 490,
       "attrs": { "pixels": "16" }
     },
     {
       "type": "wokwi-text",
-      "id": "lbl_switch",
-      "top": -95,
-      "left": -250,
-      "attrs": { "text": "PARCEL DOOR SWITCH\n(Left=Closed, Right=Open)" }
-    },
-    {
-      "type": "wokwi-slide-switch",
-      "id": "sw_hatch",
-      "top": -45,
-      "left": -190,
-      "attrs": { "value": "0" }
-    },
-    {
-      "type": "wokwi-text",
-      "id": "lbl_buzzer",
-      "top": 55,
-      "left": -220,
-      "attrs": { "text": "AUDIO BUZZER" }
-    },
-    {
-      "type": "wokwi-buzzer",
-      "id": "bz1",
-      "top": 80,
-      "left": -195,
-      "attrs": { "volume": "0.15" }
-    },
-    {
-      "type": "wokwi-text",
       "id": "lbl_leds",
-      "top": 65,
-      "left": 445,
-      "attrs": { "text": "OUTPUT INDICATORS:\nGreen=Lock | White=Flash | Red=Siren" }
+      "top": 5,
+      "left": 475,
+      "attrs": { "text": "OUTPUTS: Lock | Flash | Siren" }
     },
     {
       "type": "wokwi-led",
       "id": "led_lock",
-      "top": 115,
-      "left": 465,
+      "top": 30,
+      "left": 485,
       "attrs": { "color": "limegreen", "label": "LOCK" }
     },
     {
       "type": "wokwi-led",
       "id": "led_flash",
-      "top": 115,
-      "left": 530,
+      "top": 30,
+      "left": 545,
       "attrs": { "color": "white", "label": "FLASH" }
     },
     {
       "type": "wokwi-led",
       "id": "led_siren",
-      "top": 115,
-      "left": 595,
+      "top": 30,
+      "left": 605,
       "attrs": { "color": "red", "label": "SIREN" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_keypad",
+      "top": 100,
+      "left": 475,
+      "attrs": { "text": "4x4 USER PIN KEYPAD\n(*=Clear, #=Enter, A=Tare, C=Cam)" }
+    },
+    {
+      "type": "wokwi-membrane-keypad",
+      "id": "keypad1",
+      "top": 140,
+      "left": 475,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_switch",
+      "top": -175,
+      "left": -300,
+      "attrs": { "text": "PARCEL DOOR SWITCH\n(Left=Closed, Right=Open)" }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "sw_hatch",
+      "top": -125,
+      "left": -235,
+      "attrs": { "value": "0" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_buzzer",
+      "top": -50,
+      "left": -265,
+      "attrs": { "text": "AUDIO BUZZER" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": -25,
+      "left": -240,
+      "attrs": { "volume": "0.15" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_scale",
+      "top": 85,
+      "left": -320,
+      "attrs": { "text": "10kg PARCEL SCALE (HX711)\nClick & slide kg (1.31kg = 1310g)" }
+    },
+    {
+      "type": "wokwi-hx711",
+      "id": "scale1",
+      "top": 130,
+      "left": -285,
+      "attrs": { "type": "5kg" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_imu",
+      "top": 225,
+      "left": -135,
+      "attrs": { "text": "TAMPER IMU (MPU6050)\nDrag Accel > 2.2g for Shock!" }
+    },
+    {
+      "type": "wokwi-mpu6050",
+      "id": "imu1",
+      "top": 265,
+      "left": -85,
+      "attrs": { "accelX": "0", "accelY": "0", "accelZ": "1" }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_fill",
+      "top": 225,
+      "left": 85,
+      "attrs": { "text": "BAY FILL SENSOR\n(30cm=0% .. 3cm=100%)" }
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "fill1",
+      "top": 265,
+      "left": 90,
+      "attrs": { "distance": "30" }
     }
   ],
   "connections": [
     [ "esp:TX", "$serialMonitor:RX", "", [] ],
     [ "esp:RX", "$serialMonitor:TX", "", [] ],
 
-    [ "esp:3V3.1", "lcd1:VCC", "red", [ "v-20", "h110" ] ],
-    [ "esp:GND.1", "lcd1:GND", "black", [ "v-10", "h120" ] ],
-    [ "esp:47", "lcd1:CS", "green", [ "h55" ] ],
-    [ "esp:48", "lcd1:D/C", "cyan", [ "h65" ] ],
-    [ "esp:14", "lcd1:MOSI", "orange", [ "h-25", "v-155", "h240" ] ],
-    [ "esp:21", "lcd1:SCK", "purple", [ "h-35", "v-165", "h260" ] ],
-    [ "esp:3V3.1", "lcd1:LED", "red", [ "v-20", "h140" ] ],
-    [ "esp:3V3.1", "lcd1:RST", "red", [ "v-20", "h125" ] ],
+    [ "esp:3V3.1", "lcd1:VCC", "red", [ "v-20", "h130" ] ],
+    [ "esp:GND.1", "lcd1:GND", "black", [ "v-10", "h140" ] ],
+    [ "esp:47", "lcd1:CS", "green", [ "h75" ] ],
+    [ "esp:48", "lcd1:D/C", "cyan", [ "h85" ] ],
+    [ "esp:14", "lcd1:MOSI", "orange", [ "h-25", "v-155", "h260" ] ],
+    [ "esp:21", "lcd1:SCK", "purple", [ "h-35", "v-165", "h280" ] ],
+    [ "esp:3V3.1", "lcd1:LED", "red", [ "v-20", "h160" ] ],
+    [ "esp:3V3.1", "lcd1:RST", "red", [ "v-20", "h145" ] ],
 
-    [ "esp:5V", "ring1:VCC", "red", [ "v30", "h410" ] ],
-    [ "esp:GND.2", "ring1:GND", "black", [ "h380" ] ],
-    [ "esp:46", "ring1:DIN", "gold", [ "h-45", "v-175", "h520" ] ],
+    [ "esp:5V", "ring1:VCC", "red", [ "v30", "h430" ] ],
+    [ "esp:GND.2", "ring1:GND", "black", [ "h400" ] ],
+    [ "esp:46", "ring1:DIN", "gold", [ "h-45", "v-175", "h540" ] ],
 
-    [ "sw_hatch:1", "esp:GND.1", "black", [ "v20", "h90" ] ],
-    [ "sw_hatch:2", "esp:3", "limegreen", [ "v10", "h95" ] ],
-    [ "sw_hatch:3", "esp:3V3.1", "red", [ "v0", "h85" ] ],
+    [ "sw_hatch:1", "esp:GND.1", "black", [ "v20", "h120" ] ],
+    [ "sw_hatch:2", "esp:3", "limegreen", [ "v10", "h125" ] ],
+    [ "sw_hatch:3", "esp:3V3.1", "red", [ "v0", "h115" ] ],
 
-    [ "bz1:1", "esp:45", "magenta", [ "v35", "h240" ] ],
-    [ "bz1:2", "esp:GND.1", "black", [ "v25", "h95" ] ],
+    [ "bz1:1", "esp:45", "magenta", [ "v35", "h265" ] ],
+    [ "bz1:2", "esp:GND.1", "black", [ "v25", "h120" ] ],
 
-    [ "esp:40", "led_lock:A", "limegreen", [ "h340" ] ],
-    [ "led_lock:C", "esp:GND.2", "black", [ "v25" ] ],
+    [ "esp:40", "led_lock:A", "limegreen", [ "h360" ] ],
+    [ "led_lock:C", "esp:GND.2", "black", [ "v20" ] ],
 
-    [ "esp:41", "led_flash:A", "gray", [ "h405" ] ],
-    [ "led_flash:C", "esp:GND.2", "black", [ "v25" ] ],
+    [ "esp:41", "led_flash:A", "gray", [ "h420" ] ],
+    [ "led_flash:C", "esp:GND.2", "black", [ "v20" ] ],
 
-    [ "esp:42", "led_siren:A", "red", [ "h470" ] ],
-    [ "led_siren:C", "esp:GND.2", "black", [ "v25" ] ]
+    [ "esp:42", "led_siren:A", "red", [ "h480" ] ],
+    [ "led_siren:C", "esp:GND.2", "black", [ "v20" ] ],
+
+    [ "scale1:VCC", "esp:3V3.1", "red", [ "h40" ] ],
+    [ "scale1:GND", "esp:GND.1", "black", [ "h40" ] ],
+    [ "scale1:DT", "esp:38", "green", [ "h60" ] ],
+    [ "scale1:SCK", "esp:39", "blue", [ "h70" ] ],
+
+    [ "imu1:VCC", "esp:3V3.1", "red", [ "v-20" ] ],
+    [ "imu1:GND", "esp:GND.1", "black", [ "v-20" ] ],
+    [ "imu1:SDA", "esp:1", "orange", [ "v-30" ] ],
+    [ "imu1:SCL", "esp:2", "yellow", [ "v-35" ] ],
+
+    [ "fill1:VCC", "esp:5V", "red", [ "v-20" ] ],
+    [ "fill1:GND", "esp:GND.2", "black", [ "v-20" ] ],
+    [ "fill1:TRIG", "esp:15", "purple", [ "v-30" ] ],
+    [ "fill1:ECHO", "esp:16", "cyan", [ "v-35" ] ],
+
+    [ "keypad1:R1", "esp:4", "green", [ "v20", "h-380" ] ],
+    [ "keypad1:R2", "esp:5", "green", [ "v25", "h-385" ] ],
+    [ "keypad1:R3", "esp:6", "green", [ "v30", "h-390" ] ],
+    [ "keypad1:R4", "esp:7", "green", [ "v35", "h-395" ] ],
+    [ "keypad1:C1", "esp:8", "blue", [ "v40", "h-400" ] ],
+    [ "keypad1:C2", "esp:9", "blue", [ "v45", "h-405" ] ],
+    [ "keypad1:C3", "esp:10", "blue", [ "v50", "h-410" ] ],
+    [ "keypad1:C4", "esp:11", "blue", [ "v55", "h-415" ] ]
   ],
   "dependencies": {}
 }

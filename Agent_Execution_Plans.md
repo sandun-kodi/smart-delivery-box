@@ -51,7 +51,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ## Master EP Status Tracker
 
 - [x] **EP-01:** Project Scaffolding & Wokwi Base UI/Actuator Circuit Bring-Up *(Completed & Documented in `Wokwi_Developer_Guide.md`)*
-- [ ] **EP-02:** Sensors & Input HAL in Wokwi (`HX711`, `4×4` Keypad, `MPU6050`, Barcode UART & Fill Distance)
+- [x] **EP-02:** Sensors & Input HAL in Wokwi (`HX711`, `4×4` Keypad, `MPU6050`, Barcode UART & Fill Distance) *(Completed & Documented in `Wokwi_Developer_Guide.md`)*
 - [ ] **EP-03:** `LittleFS` Storage, Salted `SHA-256` Homeowner PIN Security & Offline Event Ring Buffer
 - [ ] **EP-04:** Deterministic 10-State FSM & Scannable Cryptographic COD Payment QR on TFT
 - [ ] **EP-05:** Cloud Backend API, PostgreSQL Schema & MQTT Broker Stack (`backend/`)
@@ -86,7 +86,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-02: Sensors & Input HAL in Wokwi (`HX711`, `4×4` Keypad, `MPU6050`, Barcode UART & Fill Distance)
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-01`
 - **Objective:** Add all remaining sensors and user inputs to the Wokwi circuit behind clean Hardware Abstraction Layer (`hal_*.h`) interfaces so ~95% of firmware remains identical between Wokwi and real hardware.
 - **Files to Create / Update:**
