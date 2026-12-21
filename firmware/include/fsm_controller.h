@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#include <Adafruit_ILI9341.h>
+#include "display_hal.h"
 #include <Adafruit_NeoPixel.h>
 
 // ============================================================================
@@ -19,7 +19,7 @@ enum class BoxState : uint8_t {
   TAMPER_ALERT
 };
 
-void        fsmInit(Adafruit_ILI9341* tft, Adafruit_NeoPixel* ring);
+void        fsmInit(BoxDisplay* tft, Adafruit_NeoPixel* ring);
 void        fsmTick();
 BoxState    fsmGetState();
 const char* fsmGetStateName(BoxState st);

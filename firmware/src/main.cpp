@@ -1,20 +1,16 @@
 // ============================================================================
-// Smart Parcel Drop-Box (CO3060 / 3YP) — EP-04 Full 10-State FSM & COD QR
+// Smart Parcel Drop-Box (CO3060 / 3YP) — EP-07 Dual-Core FreeRTOS & Cloud Sync
 // ============================================================================
-// Complete Offline Digital Twin!
-//   - Multi-parcel Daraz barcode batching (DEX-LK-884102 + DEX-LK-884199)
-//   - Hardware hatch-closure + 700ms 15-sample trimmed-mean delta-weight check
-//   - Internal PoD camera flash + 4 KB JPEG capture + anti-replay CONSUMED lock
-//   - Cryptographically signed (HMAC-SHA256) scannable Payment-on-Delivery QR
-//     rendered right on the 240x320 color TFT screen (ZERO physical cash!)
-//   - Empty-box / brick fraud guard (MISMATCH_HOLD suppresses COD QR!)
-//   - Homeowner 6-digit User-Known PIN (258036#) collection & tamper siren
+// Asymmetric Dual-Core Partitioning on Single ESP32-S3:
+//   - Core 1 (Priority 3): Deterministic 10-state FSM, HX711 scale, 4x4 PIN
+//                          keypad, TFT QR screen, solenoid & tamper alarms.
+//   - Core 0 (Priority 1): Wokwi-GUEST Wi-Fi, MQTT pub/sub, presigned PoD JPEG
+//                          upload, and LittleFS offline store-and-forward flush.
 // ============================================================================
 
 #include <Arduino.h>
 #include <SPI.h>
-#include <Adafruit_GFX.h>
-#include <Adafruit_ILI9341.h>
+#include "display_hal.h"
 #include <Adafruit_NeoPixel.h>
 
 #include "pins.h"
@@ -26,17 +22,43 @@
 #include "storage_manager.h"
 #include "security_auth.h"
 #include "fsm_controller.h"
+#include "net_manager.h"
 
-Adafruit_ILI9341  tft(&SPI, PIN_TFT_DC, PIN_TFT_CS, PIN_TFT_RST);
+#if WOKWI_SIM
+BoxDisplay        tft(&SPI, PIN_TFT_DC, PIN_TFT_CS, PIN_TFT_RST);
+#else
+BoxDisplay        tft(&SPI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
+#endif
 Adafruit_NeoPixel rgbRing(RGB_RING_PIXELS, PIN_RGB_RING, NEO_GRB + NEO_KHZ800);
+
+// Core 1 Task: Real-time FSM, Metrology & User Interface
+static void TaskCore1_FSM(void* pvParameters) {
+  (void)pvParameters;
+  Serial.printf("[RTOS] TaskCore1_FSM started on Core %d\n", xPortGetCoreID());
+  for (;;) {
+    fsmTick();
+    vTaskDelay(pdMS_TO_TICKS(15));
+  }
+}
+
+// Core 0 Task: Wi-Fi, MQTT Pub/Sub, Presigned PoD Upload & Offline Queue Flush
+static void TaskCore0_Net(void* pvParameters) {
+  (void)pvParameters;
+  Serial.printf("[RTOS] TaskCore0_Net started on Core %d\n", xPortGetCoreID());
+  netInit();
+  for (;;) {
+    netLoopCore0();
+    vTaskDelay(pdMS_TO_TICKS(50));
+  }
+}
 
 void setup() {
   Serial.begin(115200);
   delay(150);
 
-  Serial.println("=============================================================");
-  Serial.println(" SMART PARCEL DROP-BOX #14 — EP-04 10-STATE FSM & COD QR");
-  Serial.println("=============================================================");
+  Serial.println("================================================================");
+  Serial.println(" SMART PARCEL DROP-BOX #14 — EP-07 DUAL-CORE & CLOUD SYNC");
+  Serial.println("================================================================");
 
   pinMode(PIN_HATCH_REED, INPUT_PULLUP);
   pinMode(PIN_SOLENOID_LOCK, OUTPUT);
@@ -45,7 +67,7 @@ void setup() {
   digitalWrite(PIN_SOLENOID_LOCK, LOW);
   digitalWrite(PIN_TAMPER_SIREN, LOW);
 
-  // 1. Storage & Security
+  // 1. Mutex-Protected Storage & Security
   storageInit();
   authInit();
   storagePrintOrdersToSerial();
@@ -54,7 +76,11 @@ void setup() {
   sensorsInit();
   scaleInit();
   keypadInit();
+#if WOKWI_SIM
   scannerInit(115200);
+#else
+  scannerInit(9600); // GM65 optical scanner factory default UART1 baud rate
+#endif
   cameraInit();
 
   // 3. UX Peripherals (RGB Ring + 240x320 Hardware SPI Display)
@@ -62,28 +88,33 @@ void setup() {
   rgbRing.setBrightness(200);
 
   SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
+#if WOKWI_SIM
   tft.begin();
+#else
+  tft.init(240, 320);
+#endif
   tft.setRotation(0);
 
-  // Startup chime
   tone(PIN_BUZZER, 1047, 75); delay(90);
   tone(PIN_BUZZER, 1319, 75); delay(90);
   tone(PIN_BUZZER, 1568, 120); delay(130);
   noTone(PIN_BUZZER);
 
-  // 4. Start the Deterministic 10-State FSM
+  // 4. Initialize cross-core queues & FSM BEFORE launching dual-core FreeRTOS tasks
+  netInitQueues();
   fsmInit(&tft, &rgbRing);
 
-  Serial.println("EP-04 Full Scenario Tests (Zero Physical Cash - 100% Scannable COD QR!):");
-  Serial.println("  Test A (Multi-Parcel + COD QR): Type DEX-LK-884102, then DEX-LK-884199, press #");
-  Serial.println("          -> Open hatch, set scale to 1.31kg, close hatch -> SCAN QR WITH YOUR PHONE!");
-  Serial.println("  Test B (Replay Blocked)       : Scan DEX-LK-884199 again -> REJECTED!");
-  Serial.println("  Test C (Fraud Guard)          : Type 'r', scan DEX-LK-884199, drop 0.20kg -> QR BLOCKED!");
-  Serial.println("                                  Type OVERRIDE in Serial to remotely approve COD QR.");
-  Serial.println("  Test D (Owner PIN Pickup)     : Keypad 2 5 8 0 3 6 # -> open hatch, set 0kg, close hatch.");
+  xTaskCreatePinnedToCore(TaskCore1_FSM, "TaskCore1_FSM", 8192, nullptr, 3, nullptr, 1);
+  xTaskCreatePinnedToCore(TaskCore0_Net, "TaskCore0_Net", 8192, nullptr, 1, nullptr, 0);
+
+#if WOKWI_SIM
+  Serial.println("EP-07 Commands: Type 'WIFI OFF' to simulate outage, 'WIFI ON' to restore & flush!");
+#else
+  Serial.println("[READY] Production ESP32-S3-CAM Hardware Booted.");
+#endif
 }
 
 void loop() {
-  fsmTick();
-  delay(15);
+  // Work is handled cleanly by TaskCore1_FSM (Core 1) and TaskCore0_Net (Core 0)
+  vTaskDelay(pdMS_TO_TICKS(1000));
 }

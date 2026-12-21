@@ -10,10 +10,13 @@ firmware/.pio/
 Thumbs.db
 .DS_Store
 
-# Python / Backend environments (for upcoming EPs)
+# Python / Backend environments & runtime data
 __pycache__/
 *.py[cod]
 .venv/
+backend/.venv/
 venv/
 *.sqlite3
+*.db
+backend/uploads/
 .env

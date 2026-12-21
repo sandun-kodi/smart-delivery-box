@@ -2,6 +2,11 @@
 #include "pins.h"
 #include <Wire.h>
 #include <math.h>
+#if !WOKWI_SIM
+#include <Adafruit_VL53L0X.h>
+static Adafruit_VL53L0X s_tof;
+static bool             s_tofOk = false;
+#endif
 
 static bool s_mpuOk = false;
 static uint8_t s_lastFillPct = 0;
@@ -35,6 +40,9 @@ void sensorsInit() {
   pinMode(PIN_SIM_TRIG, OUTPUT);
   pinMode(PIN_SIM_ECHO, INPUT);
   digitalWrite(PIN_SIM_TRIG, LOW);
+#else
+  s_tofOk = s_tof.begin(I2C_ADDR_VL53L0X, false, &Wire);
+  Serial.printf("[SENSORS] VL53L0X Laser ToF (0x29): %s\n", s_tofOk ? "OK" : "NOT FOUND");
 #endif
 }
 
@@ -81,7 +89,13 @@ uint8_t sensorsReadBayFillPercent(float* outDistanceCm) {
     s_lastDistCm = (durUs * 0.0343f) * 0.5f;
   }
 #else
-  // Placeholder for Adafruit_VL53L0X millimeter read in EP-10 hardware target
+  if (s_tofOk) {
+    VL53L0X_RangingMeasurementData_t measure;
+    s_tof.rangingTest(&measure, false);
+    if (measure.RangeStatus != 4 && measure.RangeMilliMeter > 0) {
+      s_lastDistCm = measure.RangeMilliMeter / 10.0f;
+    }
+  }
 #endif
 
   float clamped = s_lastDistCm;

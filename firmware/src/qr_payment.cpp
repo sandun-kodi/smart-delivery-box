@@ -90,7 +90,7 @@ bool qrBuildSignedCodToken(const char* batchRef,
   return true;
 }
 
-bool qrRenderCodScreen(Adafruit_ILI9341& tft,
+bool qrRenderCodScreen(BoxDisplay& tft,
                        const CodPaymentToken& token,
                        uint32_t remainingSec) {
   // Static buffers keep ~3 KB off the task stack (safe for FreeRTOS tasks!)
@@ -170,7 +170,7 @@ bool qrRenderCodScreen(Adafruit_ILI9341& tft,
   return true;
 }
 
-void qrUpdateCodCountdown(Adafruit_ILI9341& tft,
+void qrUpdateCodCountdown(BoxDisplay& tft,
                           const CodPaymentToken& token,
                           uint32_t remainingSec) {
   tft.fillRect(0, s_lastFooterY + 24, 240, 22, QR_SLATE);

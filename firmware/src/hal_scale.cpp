@@ -2,11 +2,11 @@
 #include "pins.h"
 
 // Wokwi's 5kg HX711 outputs 0..2100 raw counts for 0..5000 g -> 0.42 counts/g.
-// On real hardware (EP-10), replace with your calibrated 10 kg bar factor (~420.0f).
+// On real hardware (EP-10), replace with your calibrated 10 kg bar factor from Test #5 (~210.0f).
 #if WOKWI_SIM
   static const float SCALE_COUNTS_PER_GRAM = 0.42f;
 #else
-  static const float SCALE_COUNTS_PER_GRAM = 420.0f;
+  static const float SCALE_COUNTS_PER_GRAM = 210.0f;
 #endif
 
 static long  s_tareOffsetCounts = 0;
@@ -50,12 +50,16 @@ void scaleInit() {
   pinMode(PIN_HX711_DOUT, INPUT);
   digitalWrite(PIN_HX711_SCK, LOW);
 
-  // Take an initial reading; NOTE: in Wokwi we keep tare=0 at boot if user
-  // already set the slider, unless scaleTare() is explicitly called!
+#if WOKWI_SIM
+  // Take an initial reading; in Wokwi keep tare=0 at boot if user already set the slider
   long raw = 0;
   if (hx711ReadRaw(&raw, 200)) {
     s_lastLiveGrams = (raw - s_tareOffsetCounts) / SCALE_COUNTS_PER_GRAM;
   }
+#else
+  // On physical hardware, auto-tare the empty bay platform at boot
+  scaleTare();
+#endif
 }
 
 void scaleTare() {

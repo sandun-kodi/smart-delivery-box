@@ -55,4 +55,23 @@
 
   #define PIN_SIM_TRIG      15   // Ultrasonic distance mock for VL53L0X fill %
   #define PIN_SIM_ECHO      16
+#else
+  // 9. REAL ESP32-S3-CAM (N16R8) PARALLEL DVP OV2640 CAMERA PINS (GPIO 4-13, 15-18)
+  //    Strictly isolated from SPI2 (14,21,47,48), I2C0 (1,2), HX711 (38,39), UART1 (43,44)
+  #define PIN_CAM_PWDN      -1   // Software standby via sensor register (or GPIO if wired)
+  #define PIN_CAM_RESET     -1
+  #define PIN_CAM_XCLK      15
+  #define PIN_CAM_SIOD      PIN_I2C_SDA   // Shared I2C0 SDA (GPIO 1) -> OV2640 SCCB 0x30
+  #define PIN_CAM_SIOC      PIN_I2C_SCL   // Shared I2C0 SCL (GPIO 2)
+  #define PIN_CAM_Y9        16
+  #define PIN_CAM_Y8        17
+  #define PIN_CAM_Y7        18
+  #define PIN_CAM_Y6        12
+  #define PIN_CAM_Y5        10
+  #define PIN_CAM_Y4         8
+  #define PIN_CAM_Y3         9
+  #define PIN_CAM_Y2        11
+  #define PIN_CAM_VSYNC      6
+  #define PIN_CAM_HREF       7
+  #define PIN_CAM_PCLK      13
 #endif

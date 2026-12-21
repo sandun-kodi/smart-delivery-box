@@ -1,7 +1,7 @@
 # Smart Parcel Drop-Box — Wokwi Developer Setup & Testing Guide
 
 > **Living Team Document:** This guide explains how any team member can clone/open the project, run the **Wokwi ESP32-S3 simulation**, understand **what is real firmware vs. what is mocked hardware**, and verify each Execution Plan (**EP**) step by step.  
-> *(Currently covers up to **EP-04**. A new section is appended after each EP is completed.)*
+> *(Complete — covers **EP-01 through EP-10**, from Wokwi simulation to physical ESP32-S3-CAM hardware bring-up!)*
 
 ---
 
@@ -197,4 +197,161 @@ Rebuild (`pio run` inside `firmware/`) and launch Wokwi, then run these **4 scen
 
 ---
 
-*(Next sections — `EP-05` onward — will be added here as each EP is implemented.)*
+### EP-05: Cloud Backend API, PostgreSQL Schema & MQTT Broker Stack (`backend/`)
+
+#### A. What Is Implemented (Real Multi-Tenant Cloud Backend)
+- **Containerized Production Stack (`backend/docker-compose.yml` + `backend/Dockerfile` + `backend/mosquitto/mosquitto.conf`):** Runs **PostgreSQL 16**, **Eclipse Mosquitto 2** (`1883` MQTT + `9001` WebSockets), and the **FastAPI** backend (`8000`) together with one command (`docker compose up --build`), while also supporting zero-Docker local development on Windows using an automatic SQLite fallback (`smartbox.db`).
+- **7 Multi-Tenant Database Tables (`backend/app/models.py` + `database.py`):** `Complex`, `Homeowner`, `Box`, `Order`, `DeliveryEvent`, `CodPaymentClaim`, and `TelemetryLog` — automatically seeded on first startup with **Colombo Heights Residences**, **Kasun Perera**, **`BOX-14`**, and his 2 demo Daraz orders (`DEX-LK-884102` Prepaid, `DEX-LK-884199` COD `12,500 LKR` with `ESCROW_HELD`).
+- **QoS 1 Deduplicating MQTT Worker (`backend/app/mqtt_worker.py`):** Subscribes to `fleet/+/box/+/telemetry` and `fleet/+/box/+/events`, deduplicates retried QoS 1 events using the unique `event_uuid` column, updates live box status (`AVAILABLE` / `OCCUPIED` / `MISMATCH_HOLD` / `TAMPER_ALERT`) and order status (`CONSUMED`), and publishes downlink commands (`SYNC_ORDERS`, `SET_PIN_HASH`, `REMOTE_UNLOCK`, `REMOTE_COD_OVERRIDE`, `COD_PAID`) to `fleet/{complex_id}/box/{box_id}/cmd`.
+- **REST & PoD Media APIs (`backend/app/routes/`):**
+  - `GET /health` & interactive Swagger UI at `http://localhost:8000/docs`
+  - `GET/POST/DELETE /api/orders` (with 5 built-in category weight presets + automatic `SYNC_ORDERS` MQTT publish)
+  - `GET /api/boxes`, `GET /api/boxes/{box_id}/events`, `GET /api/boxes/{box_id}/telemetry`, `POST /api/boxes/{box_id}/cmd`
+  - `POST /api/media/presign`, `PUT /api/media/upload/{photo_key}` (validates real `FFD8...FFD9` JPEG markers & 2 MB cap), `GET /api/media/{photo_key}`
+
+#### B. How a Developer Runs & Tests `EP-05`
+1. **Option A (No Docker needed — Local Windows PowerShell):**
+   ```powershell
+   cd backend
+   .\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000 --reload
+   ```
+   Open **http://localhost:8000/docs** to explore and test every API interactively, or run the automated test suite:
+   ```powershell
+   cd backend
+   .\.venv\Scripts\pytest.exe -v tests/test_ep05.py
+   ```
+2. **Option B (Full PostgreSQL 16 + Mosquitto + FastAPI via Docker):**
+   ```powershell
+   cd backend
+   docker compose up --build
+   ```
+
+---
+
+### EP-06: Scannable QR Payment-on-Delivery Verification & Digital Escrow Receipt Flow (`/pay/claim`)
+
+#### A. What Is Implemented (Real Cryptographic QR Settlement — Zero Physical Cash!)
+- **Constant-Time `HMAC-SHA256` Verifier (`backend/app/crypto_verify.py`):** Recomputes the exact 16-hex-char `HMAC-SHA256` over `"b|o|a|w|t|n"` using the target box's provisioned secret (`CO3060-BOX14-DEV-SECRET-2026` matching `firmware/src/qr_payment.cpp`) and verifies it with `hmac.compare_digest()`. Any forged or modified amount/weight/order URL is rejected with **HTTP 403**.
+- **Mobile Courier Payout & Receipt Page (`backend/app/routes/pay_claim.py`):**
+  - `GET /pay/claim?b=...&o=...&a=...&w=...&t=...&n=...&s=...` — Mobile-responsive courier confirmation card showing the Drop-Box ID, Order Ref, verified parcel mass (`+1310 g`), COD amount (`12,500.00 LKR`), cryptographic hardware seal (`HMAC-SHA256 OK`), and a **Claim Instant Payout** button.
+  - `POST /pay/claim/settle` — Atomically records the `CodPaymentClaim` (using unique `nonce` to block QR screenshot double-claim replays with **HTTP 409**), transitions the order's escrow to **`SETTLED_TO_COURIER`** + `CONSUMED`, logs a `COD_PAID` audit event, and publishes `{"action": "COD_PAID"}` over MQTT to automatically dismiss the QR on Box #14.
+  - `GET /api/pay/lan-info` — Auto-detects the host PC's LAN IPv4 (`192.168.x.x:8000`) so a real smartphone on the same Wi-Fi opens the live receipt page when scanning the Wokwi/physical screen!
+
+#### B. How a Developer Tests `EP-06`
+1. Run the automated verification suite:
+   ```powershell
+   cd backend
+   .\.venv\Scripts\pytest.exe -v tests/test_ep06.py
+   ```
+2. **Live Browser / Phone Test:** Start `uvicorn app.main:app --host 0.0.0.0 --port 8000`, copy the signed `/pay/claim?...` URL printed in Wokwi's Serial Monitor (replacing `pay.smartbox.lk` with `localhost:8000` or your LAN IP from `/api/pay/lan-info`), open it on your phone/browser, click **Claim Instant Payout**, and then refresh the page to confirm **`Already Settled (Replay Protected)`**.
+
+---
+
+### EP-07: Wokwi Wi-Fi Cloud Sync, Offline Store-and-Forward Flush & Dual-Core FreeRTOS Pinning
+
+#### A. What Is Implemented (Real Dual-Core ESP32-S3 Architecture)
+- **Asymmetric Dual-Core FreeRTOS Pinning (`firmware/src/main.cpp`):**
+  - **`TaskCore1_FSM` (Core 1, Priority 3):** Exclusively owns the deterministic FSM, `HX711` load-cell sampling, `4×4` PIN keypad, `ILI9341` QR screen, solenoid lock, and tamper alarms — never stalled by Wi-Fi reconnects or HTTP uploads!
+  - **`TaskCore0_Net` (Core 0, Priority 1):** Exclusively owns `Wokwi-GUEST` Wi-Fi, `PubSubClient` MQTT pub/sub (`fleet/colombo-heights/box/BOX-14/cmd|events|telemetry`), presigned `HTTPClient` PoD JPEG uploads, and chronological `LittleFS` offline queue flushing.
+- **Thread-Safe Cross-Core Bridges (`net_manager.h/.cpp` & `storage_manager.cpp`):**
+  - A recursive FreeRTOS mutex (`FsLockGuard`) protects all `LittleFS` operations across both cores.
+  - MQTT downlink commands (`SYNC_ORDERS`, `SET_PIN_HASH`, `REMOTE_UNLOCK`, `REMOTE_COD_OVERRIDE`, `REMOTE_REOPEN`, `COD_PAID`) are parsed on Core 0 and passed through a FreeRTOS `QueueHandle_t` to Core 1 so all display & FSM updates stay 100% single-threaded!
+- **Offline Outage Simulation & Auto-Flush:** Type **`WIFI OFF`** in Wokwi Serial to simulate a domestic power/Wi-Fi blackout (box operates 100% offline and queues events in `/queue.jsonl`); type **`WIFI ON`** to reconnect, upload the buffered `4 KB` PoD JPEG via `/api/media/presign`, and flush all queued events chronologically to the backend (with automatic HTTP fallback if Mosquitto isn't running locally).
+
+#### B. What to Try Out (`EP-07` Test Checklist)
+1. Start the backend (`cd backend` → `.\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000`) and launch Wokwi (`firmware/diagram.json`).
+2. Confirm Serial prints `TaskCore1_FSM started on Core 1`, `TaskCore0_Net started on Core 0`, and `Wi-Fi CONNECTED`.
+3. Type **`WIFI OFF`** in Wokwi Serial → complete a COD delivery (`DEX-LK-884199`, drop `1.20 kg`) → watch `Q:1` / `Q:2` stay safely buffered in `LittleFS` while the COD QR still displays offline!
+4. Type **`WIFI ON`** → watch Core 0 reconnect, upload the PoD JPEG, and automatically flush queued events (`Q:0`) to your backend!
+
+---
+
+### EP-08: Homeowner Web/PWA App (`frontend/` — Resident Portal)
+
+#### A. What Is Implemented (Zero-Build Resident Web App Served Directly by FastAPI)
+- **Resident Portal PWA (`frontend/index.html`, `styles.css`, `app.js`, `manifest.json`):** Served directly at `http://localhost:8000/` when you start the backend — no Node.js or build step required! Works cleanly on both desktop and mobile browsers (and is installable as a PWA).
+- **Live Real-Time Updates (SSE + Polling Fallback):** Connects to `GET /api/boxes/BOX-14/stream` (Server-Sent Events) for instant updates of box weight (`g`), compartment fill (`%`), hatch lock state, UPS battery (`V`), active orders, PoD photos, and Digital COD receipts (falling back automatically to polling `/api/boxes/BOX-14/dashboard`).
+- **Flashing Red Weight-Mismatch Alert Banner:** Automatically pops up whenever Box #14 enters `MISMATCH_HOLD` (showing measured $\Delta W$ and internal PoD photo evidence) with 1-tap buttons:
+  - **Approve & Show COD QR on Box (`REMOTE_COD_OVERRIDE`)** — tells Box #14 to turn Green and render the scannable COD Payment QR immediately!
+  - **Re-Open Hatch (`REMOTE_REOPEN`)** — lets the courier swap out an incorrect parcel.
+  - **Keep Held / Reject** — keeps the payment QR blocked.
+- **Add Daraz Order & Digital COD Escrow:** Paste any tracking ID (`DEX-LK-...`), pick a weight category preset (*Small Electronics 150–400g*, *Apparel 200–600g*, *Peripherals 900–1350g*, *Books 300–1200g*, *Heavy 1500–4500g*, or *Custom*), optionally generate a 6-digit Courier One-Time PIN, toggle **Pre-Authorize Digital COD (LankaQR Escrow)**, and push it directly to Box #14.
+- **Box Access & Salted SHA-256 PIN Security (`POST /api/boxes/{box_id}/pin`):** Lets the homeowner rotate their 6-digit **User-Known PIN** safely. The backend generates a 16-byte random salt, hashes `SHA256(salt:pin)` (matching `firmware/src/security_auth.cpp` byte-for-byte), never echoes back the plaintext PIN, and publishes `SET_PIN_HASH` to Box #14. Also includes a 1-tap **Remote Unlock** button.
+- **PoD Photo Viewer & Digital COD Receipts (`GET /api/boxes/{box_id}/claims`):** Click any delivery event's **View PoD Photo** button to inspect the internal camera capture in a lightbox modal, and view settled LankaQR COD receipts (`LQR-...`).
+
+#### B. How a Developer Tests `EP-08`
+1. Run the automated backend + PWA test suite:
+   ```powershell
+   cd backend
+   .\.venv\Scripts\pytest.exe -v tests/test_ep05.py tests/test_ep06.py tests/test_ep08.py
+   ```
+2. **Live Browser Test:**
+   ```powershell
+   cd backend
+   .\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000
+   ```
+   Open **`http://localhost:8000/`** in your browser:
+   - Add a new Daraz COD order (e.g., `DEX-LK-991001`, *Peripherals*, COD `8500 LKR`) and watch it appear immediately in **Expected & Recent Orders**.
+   - Rotate your 6-digit **User-Known PIN** in the **Box Access & PIN Security** card.
+   - Click **Remote Unlock** to send a `REMOTE_UNLOCK` downlink command to Box #14.
+   - If you trigger a weight mismatch in Wokwi (or send a `WEIGHT_MISMATCH` event), watch the **flashing red Weight Mismatch Banner** appear and click **Approve & Show COD QR on Box**!
+
+---
+
+### EP-09: Multi-Box Fleet Admin Dashboard (`/admin`) & 50-Node Virtual Apartment Fleet Simulator
+
+#### A. What Is Implemented (Horizontal Scalability for Apartment Complexes)
+- **Fleet Admin Backend API (`backend/app/routes/fleet.py`):**
+  - `POST /api/fleet/provision` — Idempotently creates 50 virtual apartment drop-boxes (`BOX-01` through `BOX-51`, skipping `BOX-14` so your live Wokwi unit stays untouched!) with realistic apartment unit labels (`Apt 1A` – `Apt 13B`).
+  - `GET /api/fleet/overview` & `GET /api/fleet/stream` (SSE) — Streams live complex-wide KPIs (online boxes, occupied vs. available, active weight mismatches & tamper alarms, low-battery UPS alerts `< 11.4 V`, total verified deliveries, and total settled LankaQR COD value) plus all 51+ box tiles.
+- **Property Manager Fleet Dashboard (`frontend/admin.html` & `admin.js`):** Served at `http://localhost:8000/admin`. Shows a color-coded 51-box grid (Green = Available, Blue = Occupied, Flashing Red = Mismatch Hold, Amber = Tamper Alert), status filter buttons, search bar, live complex alarm feed, and clickable tiles that jump straight into any box's Resident Portal (`/?box=BOX-XX`).
+- **50-Node Asynchronous Fleet Simulator (`simulator/fleet_sim.py`):** Spawns 50 concurrent virtual `ESP32-S3` drop-boxes that publish realistic telemetry (UPS battery discharge/recharge, fill %, parcel weights) and random delivery/pickup/mismatch/tamper events over **MQTT** (automatically falling back to **HTTP** if Mosquitto isn't running locally).
+
+#### B. How a Developer Tests `EP-09`
+1. Run the automated test suite (includes running 50 virtual boxes for 2 cycles against FastAPI):
+   ```powershell
+   cd backend
+   .\.venv\Scripts\pytest.exe -v tests/test_ep05.py tests/test_ep06.py tests/test_ep08.py tests/test_ep09.py
+   ```
+2. **Live 51-Box Apartment Demo (Wokwi Box #14 + 50 Virtual Boxes):**
+   - Start the backend (`cd backend` → `.\.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000`).
+   - Open **`http://localhost:8000/admin`** in your browser.
+   - In a second terminal from the project root, launch the 50-node simulator:
+     ```powershell
+     backend\.venv\Scripts\python.exe simulator\fleet_sim.py --boxes 50
+     ```
+   - Watch all 50 virtual boxes light up live alongside your Wokwi `BOX-14` tile, with real-time deliveries, battery voltage changes, and mismatch/tamper alerts streaming across the grid!
+
+---
+
+### EP-10: Physical Hardware HAL Swap (`OV2640` DVP + `VL53L0X` + `ST7789`) & 5 Benchtop Stress Tests
+
+#### A. What Is Implemented (Zero-Refactor Transition From Wokwi to Real `ESP32-S3-CAM N16R8`)
+- **Production Hardware Build Target (`firmware/platformio.ini` → `[env:esp32s3_hardware]`):**
+  - Compiles the exact same FSM, security, QR, and dual-core networking firmware with **`-D WOKWI_SIM=0`**, **8 MB Octal PSRAM (`-D BOARD_HAS_PSRAM`, `qio_opi`)**, and real physical drivers — while keeping `[env:esp32s3_wokwi]` 100% intact for simulation.
+- **Real Hardware HAL Swaps (Zero Core Logic Changes):**
+  - **Display (`firmware/include/display_hal.h`):** `BoxDisplay` swaps cleanly from Wokwi's `Adafruit_ILI9341` to the physical 2.0" **`Adafruit_ST7789`** IPS screen (`240×320` on `SPI2`).
+  - **Camera (`firmware/src/hal_camera.cpp` & `pins.h`):** Swaps the 4 KB Wokwi stub for real **`esp_camera` `OV2640` DVP** (`SVGA 800×600` JPEG into Octal PSRAM) with cached buffer handoff to Core 0 and white flash MOSFET control (`GPIO 41`).
+  - **Bay Fill Sensor (`firmware/src/hal_sensors.cpp`):** Swaps Wokwi's `HC-SR04` mock for the real **`Adafruit_VL53L0X`** Laser Time-of-Flight sensor on shared `I2C0` (`0x29`, `GPIO 1/2`).
+  - **4×4 Keypad (`firmware/src/hal_keypad.cpp`):** Automatically switches to the real **`PCF8574` (`0x20`)** I2C expander on `GPIO 1/2`, freeing `GPIO 4–13, 15–18` for the `OV2640` DVP camera.
+- **5 Standalone Benchtop Bring-Up Sketches (`hardware/`):**
+  1. `hardware/01_ov2640_dvp_psram_test/` — Verifies 8 MB Octal PSRAM, white flash MOSFET, and `< 80 ms` SVGA JPEG capture.
+  2. `hardware/02_shared_i2c_scanner/` — Verifies `PCF8574 (0x20)`, `VL53L0X (0x29)`, `OV2640 (0x30)`, and `MPU6050 (0x68)` on shared `GPIO 1/2`.
+  3. `hardware/03_st7789_qr_scan_test/` — Verifies `ST7789` IPS wiring and real smartphone COD QR scan speed under bright room light.
+  4. `hardware/04_gm65_uart1_test/` — Verifies `GM65` `UART1` (`GPIO 43/44`) barcode reading on real Daraz shipping labels.
+  5. `hardware/05_hx711_cal_and_50cycle_ups_stress/` — Interactive `HX711` load-cell calibration wizard + 50-cycle solenoid & flash UPS brownout stress test.
+
+#### B. How a Developer Builds & Flashes Physical Hardware
+1. **Verify both firmware targets compile cleanly:**
+   ```powershell
+   cd firmware
+   pio run -e esp32s3_wokwi
+   pio run -e esp32s3_hardware
+   ```
+2. **Run the 5 benchtop tests in order** (see `hardware/README.md`), record your real load cell's `CALIBRATION_FACTOR` from Test #5, and then flash the production firmware:
+   ```powershell
+   cd firmware
+   pio run -e esp32s3_hardware -t upload
+   pio device monitor -b 115200
+   ```
+3. Once the benchtop full-cycle delivery + phone QR scan + PIN unlock passes, you are ready to assemble the **`380 × 320 × 240 mm`** 3-zone enclosure!

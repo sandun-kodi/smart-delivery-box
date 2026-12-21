@@ -1,0 +1,10 @@
+{
+  "name": "Smart Parcel Drop-Box — Resident Portal",
+  "short_name": "SmartDropBox",
+  "description": "Manage Daraz deliveries, Digital COD LankaQR escrow, 6-digit Box PIN security, and Proof-of-Delivery photos.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#10b981",
+  "icons": []
+}

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#3b82f6" />
+  <title>Fleet Admin Dashboard — Smart Parcel Drop-Box</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" style="background: linear-gradient(135deg, #3b82f6, #6366f1);" aria-hidden="true">🏢</div>
+        <div>
+          <h1 class="brand-title" id="complexName">Fleet Operations Center</h1>
+          <p class="brand-sub" id="complexSub">Loading apartment complex metrics…</p>
+        </div>
+      </div>
+      <div class="topbar-badges">
+        <a href="/?box=BOX-14" class="btn btn-ghost btn-sm" style="text-decoration:none;">← Resident Portal (BOX-14)</a>
+        <span class="pill pill-muted" id="adminStreamBadge">● Connecting…</span>
+        <span class="pill pill-muted" id="adminMqttBadge">MQTT: …</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Complex-Wide KPI Summary Strip -->
+    <section class="admin-kpi-grid">
+      <div class="metric-tile">
+        <span class="metric-label">Fleet Online</span>
+        <strong class="metric-value" id="kpiOnline">0 / 0</strong>
+        <span class="kpi-sub" id="kpiAvgFill">Avg Fill: 0%</span>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Occupied / Available</span>
+        <strong class="metric-value" id="kpiOccupancy">0 / 0</strong>
+        <span class="kpi-sub" id="kpiPendingOrders">0 pending orders</span>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Active Fraud / Tamper</span>
+        <strong class="metric-value" id="kpiAlerts" style="color: #f87171;">0</strong>
+        <span class="kpi-sub" id="kpiAlertBreakdown">0 mismatch · 0 tamper</span>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Low Battery UPS (&lt;11.4V)</span>
+        <strong class="metric-value" id="kpiLowBatt" style="color: #fbbf24;">0</strong>
+        <span class="kpi-sub">3S 18650 Pack Health</span>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Total Deliveries</span>
+        <strong class="metric-value" id="kpiDeliveries">0</strong>
+        <span class="kpi-sub">Verified ΔW Drops</span>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Settled Digital COD</span>
+        <strong class="metric-value" id="kpiCodLkr" style="color: #34d399;">LKR 0</strong>
+        <span class="kpi-sub" id="kpiCodCount">0 LankaQR receipts</span>
+      </div>
+    </section>
+
+    <!-- Toolbar: Filters + Search + Provisioning -->
+    <section class="card admin-toolbar">
+      <div class="filter-pills" id="filterPills">
+        <button type="button" class="btn btn-primary btn-sm" data-filter="ALL">All</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-filter="AVAILABLE">Available</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-filter="OCCUPIED">Occupied</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-filter="MISMATCH_HOLD">Mismatch</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-filter="TAMPER_ALERT">Tamper</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-filter="LOW_BATTERY">Low Battery</button>
+      </div>
+      <div class="toolbar-right">
+        <input type="search" id="boxSearchInput" class="admin-search" placeholder="Search BOX-14 or Apt 4B…" />
+        <button type="button" class="btn btn-secondary btn-sm" id="btnProvision50">
+          + Provision 50 Virtual Boxes
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Admin Split: 51-Box Grid + Live Tamper/Event Feed -->
+    <div class="admin-layout">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Live Apartment Drop-Box Grid</h2>
+            <p class="card-sub" id="gridCountText">Showing 0 boxes · Click any tile to open its Resident Portal</p>
+          </div>
+        </div>
+        <div id="fleetGrid" class="fleet-grid">
+          <p class="empty-state">Loading apartment drop-boxes…</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Complex Alarm &amp; Event Feed</h2>
+            <p class="card-sub">Tamper shocks, weight mismatches, and verified drops</p>
+          </div>
+        </div>
+        <div id="fleetAlertsList" class="list-stack" style="max-height: 620px;">
+          <p class="empty-state">No complex events recorded yet.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+  <script src="/static/admin.js"></script>
+</body>
+</html>

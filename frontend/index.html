@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10b981" />
+  <title>Smart Parcel Drop-Box — Homeowner Portal</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">📦</div>
+        <div>
+          <h1 class="brand-title">Smart Drop-Box</h1>
+          <p class="brand-sub" id="residentMeta">Loading resident profile…</p>
+        </div>
+      </div>
+      <div class="topbar-badges">
+        <a href="/admin" class="btn btn-ghost btn-sm" style="text-decoration:none;">🏢 Fleet Admin</a>
+        <span class="pill pill-muted" id="boxIdBadge">BOX-14</span>
+        <span class="pill pill-muted" id="streamBadge">● Connecting…</span>
+        <span class="pill pill-muted" id="mqttBadge">MQTT: …</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Flashing Red Weight-Mismatch Alert Banner (Auto-shown on MISMATCH_HOLD) -->
+    <section id="mismatchBanner" class="alert-banner alert-danger hidden" role="alert">
+      <div class="alert-header">
+        <div class="alert-title-row">
+          <span class="alert-pulse-dot"></span>
+          <h2>WEIGHT MISMATCH HOLD — Action Required</h2>
+        </div>
+        <span class="pill pill-danger" id="mismatchOrderTag">ORDER</span>
+      </div>
+      <p class="alert-body" id="mismatchDetails">
+        Measured parcel weight did not match the expected tolerance window. Payment QR is currently blocked.
+      </p>
+      <div class="mismatch-evidence hidden" id="mismatchPhotoWrap">
+        <img id="mismatchPhotoImg" alt="Internal PoD evidence photo" />
+        <button type="button" class="btn btn-ghost btn-sm" id="btnViewMismatchPhoto">Expand Photo</button>
+      </div>
+      <div class="alert-actions">
+        <button type="button" class="btn btn-success" id="btnApproveCodQr">
+          ✓ Approve &amp; Show COD QR on Box
+        </button>
+        <button type="button" class="btn btn-warning" id="btnReopenHatch">
+          ↺ Re-Open Hatch (Courier Swap)
+        </button>
+        <button type="button" class="btn btn-danger-outline" id="btnRejectMismatch">
+          ✕ Keep Held / Reject
+        </button>
+      </div>
+    </section>
+
+    <!-- Tamper Alert Banner (Auto-shown on TAMPER_ALERT) -->
+    <section id="tamperBanner" class="alert-banner alert-warning hidden" role="alert">
+      <div class="alert-header">
+        <div class="alert-title-row">
+          <span class="alert-pulse-dot"></span>
+          <h2>TAMPER ALARM DETECTED</h2>
+        </div>
+        <span class="pill pill-warning">MPU6050 SHOCK / PRY</span>
+      </div>
+      <p class="alert-body">
+        Abnormal impact or forced hatch entry was detected on your drop-box. Check the latest PoD capture below.
+      </p>
+    </section>
+
+    <!-- Live Box Telemetry Summary -->
+    <section class="card telemetry-card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">Live Box Status</h2>
+          <p class="card-sub" id="lastSeenText">Waiting for telemetry…</p>
+        </div>
+        <div class="status-cluster">
+          <span class="status-pill status-available" id="boxStatusPill">AVAILABLE</span>
+          <span class="pill pill-muted" id="fsmStatePill">FSM: IDLE</span>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-tile">
+          <span class="metric-label">Current Weight</span>
+          <strong class="metric-value" id="metricWeight">0 g</strong>
+        </div>
+        <div class="metric-tile">
+          <span class="metric-label">Compartment Fill</span>
+          <strong class="metric-value" id="metricFill">0%</strong>
+          <div class="progress-track">
+            <div class="progress-bar" id="fillProgressBar" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="metric-tile">
+          <span class="metric-label">Hatch Lock</span>
+          <strong class="metric-value" id="metricHatch">LOCKED</strong>
+        </div>
+        <div class="metric-tile">
+          <span class="metric-label">UPS Battery</span>
+          <strong class="metric-value" id="metricBattery">12.4 V</strong>
+        </div>
+      </div>
+
+      <div class="quick-controls">
+        <button type="button" class="btn btn-primary" id="btnRemoteUnlock">
+          🔓 Remote Unlock (Collect Parcels)
+        </button>
+        <button type="button" class="btn btn-ghost" id="btnRefreshNow">
+          ↻ Refresh Now
+        </button>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <div class="main-grid">
+      <!-- Left Column: Add Daraz Order + Box Access & PIN Security -->
+      <div class="col-stack">
+        <!-- Add Order & Weight Presets -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Add Daraz Order</h2>
+              <p class="card-sub">Synced automatically to Box #14 offline storage</p>
+            </div>
+          </div>
+
+          <form id="addOrderForm" class="form-stack" autocomplete="off">
+            <div class="form-row">
+              <label class="field">
+                <span>Tracking ID</span>
+                <input type="text" id="orderIdInput" placeholder="DEX-LK-990123" required minlength="3" maxlength="64" />
+              </label>
+              <label class="field">
+                <span>Item Label</span>
+                <input type="text" id="orderLabelInput" placeholder="Mechanical Keyboard" required maxlength="120" />
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label class="field">
+                <span>Weight Category Preset</span>
+                <select id="presetSelect">
+                  <option value="small_electronics">Small Electronics (150–400g)</option>
+                  <option value="apparel">Apparel &amp; Fashion (200–600g)</option>
+                  <option value="keyboard_peripherals">Peripherals / Keyboard (900–1350g)</option>
+                  <option value="books_stationery">Books &amp; Stationery (300–1200g)</option>
+                  <option value="heavy_parcel">Heavy Parcel (1500–4500g)</option>
+                  <option value="custom">Custom Weight Window…</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Courier One-Time PIN (Optional)</span>
+                <div class="input-with-btn">
+                  <input type="text" id="otpPinInput" placeholder="e.g. 441205" maxlength="12" inputmode="numeric" />
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnGenOtp" title="Generate random 6-digit OTP">
+                    Gen
+                  </button>
+                </div>
+              </label>
+            </div>
+
+            <!-- Tolerance Preview / Custom Inputs -->
+            <div class="tolerance-box" id="tolerancePreview">
+              Expected ΔW Window: <strong id="toleranceRangeText">150 g — 400 g</strong>
+            </div>
+
+            <div class="form-row hidden" id="customWeightRow">
+              <label class="field">
+                <span>Min Weight (g)</span>
+                <input type="number" id="wMinInput" min="10" max="9990" step="10" placeholder="150" />
+              </label>
+              <label class="field">
+                <span>Max Weight (g)</span>
+                <input type="number" id="wMaxInput" min="20" max="10000" step="10" placeholder="400" />
+              </label>
+            </div>
+
+            <!-- Digital COD Escrow Toggle -->
+            <div class="cod-toggle-box">
+              <label class="switch-row">
+                <input type="checkbox" id="isCodToggle" />
+                <span>
+                  <strong>Pre-Authorize Digital COD (LankaQR Escrow)</strong>
+                  <small>Box displays a signed Payment QR only after weight passes</small>
+                </span>
+              </label>
+              <div class="cod-amount-wrap hidden" id="codAmountWrap">
+                <label class="field">
+                  <span>COD Amount (LKR)</span>
+                  <input type="number" id="codAmountInput" min="1" max="500000" step="50" placeholder="12500" />
+                </label>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full" id="btnSubmitOrder">
+              + Save &amp; Sync Order to Box #14
+            </button>
+          </form>
+        </section>
+
+        <!-- Box Access & PIN Security -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Box Access &amp; PIN Security</h2>
+              <p class="card-sub">Salted SHA-256 hash pushed directly to Box #14 (no plaintext stored)</p>
+            </div>
+            <span class="pill pill-success" id="pinStatusPill">PIN Active</span>
+          </div>
+
+          <form id="pinUpdateForm" class="form-stack" autocomplete="off">
+            <div class="form-row">
+              <label class="field">
+                <span>New Homeowner PIN (4–8 digits)</span>
+                <input type="password" id="newPinInput" placeholder="e.g. 258036" inputmode="numeric" minlength="4" maxlength="8" required />
+              </label>
+              <label class="field">
+                <span>Confirm PIN</span>
+                <input type="password" id="confirmPinInput" placeholder="Repeat PIN" inputmode="numeric" minlength="4" maxlength="8" required />
+              </label>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-full" id="btnUpdatePin">
+              🔐 Rotate User-Known PIN on Box #14
+            </button>
+          </form>
+
+          <div class="info-note">
+            <strong>Anti-Brute-Force Protection:</strong> 5 wrong PIN tries on the keypad trigger a 60-second lockout persisted across reboots.
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Active Orders + Live Delivery Feed & Digital COD Receipts -->
+      <div class="col-stack">
+        <!-- Active Orders -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Expected &amp; Recent Orders</h2>
+              <p class="card-sub" id="ordersCountText">0 orders synced</p>
+            </div>
+          </div>
+          <div id="ordersList" class="list-stack">
+            <p class="empty-state">No orders yet. Add a Daraz tracking ID on the left.</p>
+          </div>
+        </section>
+
+        <!-- Digital COD Receipts -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Digital COD Receipts (LankaQR)</h2>
+              <p class="card-sub" id="claimsCountText">0 settled payments</p>
+            </div>
+          </div>
+          <div id="claimsList" class="list-stack">
+            <p class="empty-state">No COD payments settled yet. Receipts appear here once the courier scans the Box QR.</p>
+          </div>
+        </section>
+
+        <!-- Live Delivery & Proof-of-Delivery Timeline -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Live Delivery &amp; PoD Feed</h2>
+              <p class="card-sub">Internal camera captures, ΔW validations, and tamper logs</p>
+            </div>
+          </div>
+          <div id="eventsList" class="list-stack">
+            <p class="empty-state">Waiting for delivery events from Box #14…</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- PoD Photo Modal -->
+  <div id="photoModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="photoModalTitle">
+    <div class="modal-backdrop" id="photoModalBackdrop"></div>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="photoModalTitle">Proof-of-Delivery Photo</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnClosePhotoModal">✕ Close</button>
+      </div>
+      <div class="modal-body">
+        <img id="modalPhotoImg" alt="Proof of Delivery Capture" />
+        <p class="modal-caption" id="modalPhotoCaption"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

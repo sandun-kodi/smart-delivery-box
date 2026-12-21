@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#include <Adafruit_ILI9341.h>
+#include "display_hal.h"
 
 // ============================================================================
 // EP-04: Cryptographic HMAC-SHA256 Payment-on-Delivery QR Generator & Renderer
@@ -28,11 +28,11 @@ bool qrBuildSignedCodToken(const char* batchRef,
                            CodPaymentToken* outToken);
 
 // Render the crisp scannable QR code + verified COD banner onto the 240x320 TFT
-bool qrRenderCodScreen(Adafruit_ILI9341& tft,
+bool qrRenderCodScreen(BoxDisplay& tft,
                        const CodPaymentToken& token,
                        uint32_t remainingSec);
 
 // Flicker-free footer countdown update without redrawing the QR matrix
-void qrUpdateCodCountdown(Adafruit_ILI9341& tft,
+void qrUpdateCodCountdown(BoxDisplay& tft,
                           const CodPaymentToken& token,
                           uint32_t remainingSec);

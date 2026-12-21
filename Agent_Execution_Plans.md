@@ -54,12 +54,12 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 - [x] **EP-02:** Sensors & Input HAL in Wokwi (`HX711`, `4×4` Keypad, `MPU6050`, Barcode UART & Fill Distance) *(Completed & Documented in `Wokwi_Developer_Guide.md`)*
 - [x] **EP-03:** `LittleFS` Storage, Salted `SHA-256` Homeowner PIN Security & Offline Event Ring Buffer *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
 - [x] **EP-04:** Deterministic 10-State FSM & Scannable Cryptographic COD Payment QR on TFT *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
-- [ ] **EP-05:** Cloud Backend API, PostgreSQL Schema & MQTT Broker Stack (`backend/`)
-- [ ] **EP-06:** Scannable QR Payment-on-Delivery Verification & Digital Escrow Receipt Flow (`/pay/claim`)
-- [ ] **EP-07:** Wokwi Wi-Fi Cloud Sync, Offline Store-and-Forward Flush & Dual-Core FreeRTOS Pinning
-- [ ] **EP-08:** Homeowner Web/PWA App (Tracking Presets, COD Pre-Auth, PIN Manager, PoD & Remote Override)
-- [ ] **EP-09:** Multi-Box Fleet Admin Dashboard & 50-Node Virtual Apartment Fleet Simulator
-- [ ] **EP-10:** Physical Hardware HAL Swap (`OV2640` DVP + `VL53L0X` + `ST7789`) & 5 Benchtop Stress Tests
+- [x] **EP-05:** Cloud Backend API, PostgreSQL Schema & MQTT Broker Stack (`backend/`) *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
+- [x] **EP-06:** Scannable QR Payment-on-Delivery Verification & Digital Escrow Receipt Flow (`/pay/claim`) *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
+- [x] **EP-07:** Wokwi Wi-Fi Cloud Sync, Offline Store-and-Forward Flush & Dual-Core FreeRTOS Pinning *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
+- [x] **EP-08:** Homeowner Web/PWA App (Tracking Presets, COD Pre-Auth, PIN Manager, PoD & Remote Override) *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
+- [x] **EP-09:** Multi-Box Fleet Admin Dashboard & 50-Node Virtual Apartment Fleet Simulator *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
+- [x] **EP-10:** Physical Hardware HAL Swap (`OV2640` DVP + `VL53L0X` + `ST7789`) & 5 Benchtop Stress Tests *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
 
 ---
 
@@ -156,7 +156,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-05: Cloud Backend API, PostgreSQL Schema & MQTT Broker Stack (`backend/`)
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-04`
 - **Objective:** Stand up the multi-tenant backend server, PostgreSQL database, and MQTT broker so boxes, orders, PoD photos, telemetry, and payment states persist cleanly.
 - **Files to Create:**
@@ -173,7 +173,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-06: Scannable QR Payment-on-Delivery Verification & Digital Escrow Receipt Flow (`/pay/claim`)
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-04`, `EP-05`
 - **Objective:** Build the cryptographic QR verification endpoint and mobile-friendly courier settlement web page so scanning the Wokwi/physical box display with a real smartphone completes the Payment-on-Delivery loop end-to-end.
 - **Files to Create / Update:**
@@ -190,7 +190,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-07: Wokwi Wi-Fi Cloud Sync, Offline Store-and-Forward Flush & Dual-Core FreeRTOS Pinning
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-05`, `EP-06`
 - **Objective:** Connect the Wokwi `ESP32-S3` over virtual Wi-Fi (`Wokwi-GUEST`) to your live MQTT broker and FastAPI backend, partitioning real-time FSM/metrology on **Core 1** and networking/uploads on **Core 0**.
 - **Files to Create / Update:**
@@ -206,7 +206,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-08: Homeowner Web/PWA App (`frontend/` — Resident Portal)
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-07`
 - **Objective:** Build a sleek, mobile-responsive Homeowner Web/PWA App for managing Daraz orders, pre-authorizing Digital COD, managing the 6-digit User-Known PIN, viewing internal PoD photos, and handling weight-mismatch overrides.
 - **Files to Create:**
@@ -222,7 +222,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-09: Multi-Box Fleet Admin Dashboard & 50-Node Virtual Apartment Fleet Simulator
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-08`
 - **Objective:** Satisfy CO3060's major distributed systems & horizontal scalability learning outcomes by building the Apartment Property Manager Fleet Dashboard and driving it with 50 concurrent simulated boxes alongside Box #14.
 - **Files to Create:**
@@ -235,7 +235,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-10: Physical Hardware HAL Swap (`OV2640` DVP + `VL53L0X` + `ST7789`) & 5 Benchtop Stress Tests
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-09` (Software & Simulation 100% Proven; Physical Components Purchased)
 - **Objective:** Transition seamlessly from Wokwi to the physical `ESP32-S3-WROOM-1 CAM (N16R8)` on your workbench using 5 isolated hardware bring-up tests before switching `#define WOKWI_SIM 0` on the production firmware.
 - **Files to Create / Update:**

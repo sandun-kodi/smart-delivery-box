@@ -8,6 +8,7 @@
 #include "storage_manager.h"
 #include "security_auth.h"
 #include "qr_payment.h"
+#include "net_manager.h"
 #include <math.h>
 #include <string.h>
 
@@ -31,7 +32,7 @@ static const uint32_t MISMATCH_TIMEOUT_MS    = 60000UL;  // 60s homeowner overri
 static const uint32_t TAMPER_TIMEOUT_MS      = 60000UL;  // 60s siren / lockout window
 static const uint32_t OPEN_REMINDER_MS       = 45000UL;  // 45s open-door reminder
 
-static Adafruit_ILI9341*  s_tft  = nullptr;
+static BoxDisplay*        s_tft  = nullptr;
 static Adafruit_NeoPixel* s_ring = nullptr;
 
 static BoxState s_state          = BoxState::IDLE;
@@ -209,10 +210,11 @@ static void drawIdleFooter(int grams, int fillPct) {
                 grams, fillPct, s_hatchClosed ? "SHUT" : "OPEN");
   s_tft->setTextColor(0xBDF7);
   s_tft->setCursor(10, 286);
-  s_tft->printf("Orders:%u Pending | Queue:%u",
-                storageCountPendingOrders(), storageGetQueueCount());
+  const char* netLbl = netIsOfflineMode() ? "OFF" : (netIsMqttConnected() ? "MQTT" : (netIsWifiConnected() ? "WIFI" : "..."));
+  s_tft->printf("Ord:%u | Q:%u | Net:%s",
+                storageCountPendingOrders(), storageGetQueueCount(), netLbl);
   s_tft->setCursor(10, 302);
-  s_tft->print("PIN:258036# | Serial:DEX-LK-...");
+  s_tft->print("PIN:258036# | WIFI OFF/ON");
 }
 
 static void drawIdlePinField(const char* masked) {
@@ -462,11 +464,21 @@ static void enterState(BoxState next, const char* reason = "") {
 // Input Event Handlers
 // ----------------------------------------------------------------------------
 static void handleBarcodeInput(const char* scanned) {
-  // Check Serial text commands first (for testing remote cloud commands in EP-04!)
+  // Check Serial text commands first (for testing remote cloud commands & Wi-Fi outage!)
   if (strcasecmp(scanned, "OVERRIDE") == 0) { fsmCmdRemoteCodOverride(); return; }
   if (strcasecmp(scanned, "REOPEN")   == 0) { fsmCmdRemoteReopen();      return; }
   if (strcasecmp(scanned, "PAID")     == 0) { fsmCmdCodPaidAck();        return; }
   if (strcasecmp(scanned, "UNLOCK")   == 0) { fsmCmdRemoteUnlock();      return; }
+  if (strcasecmp(scanned, "WIFI OFF") == 0) {
+    netSetOfflineMode(true);
+    if (s_state == BoxState::IDLE) drawIdleFooter(s_dispGrams, s_dispFillPct);
+    return;
+  }
+  if (strcasecmp(scanned, "WIFI ON")  == 0) {
+    netSetOfflineMode(false);
+    if (s_state == BoxState::IDLE) drawIdleFooter(s_dispGrams, s_dispFillPct);
+    return;
+  }
 
   if (s_state != BoxState::IDLE && s_state != BoxState::SESSION_BUILD) {
     Serial.printf("[SCANNER] Ignored '%s' while in state %s\n", scanned, fsmGetStateName(s_state));
@@ -564,7 +576,7 @@ static void handleKeypadPinSubmission(const char* pin) {
 // ----------------------------------------------------------------------------
 // Public FSM API & Tick
 // ----------------------------------------------------------------------------
-void fsmInit(Adafruit_ILI9341* tft, Adafruit_NeoPixel* ring) {
+void fsmInit(BoxDisplay* tft, Adafruit_NeoPixel* ring) {
   s_tft  = tft;
   s_ring = ring;
   s_hatchClosed = (digitalRead(PIN_HATCH_REED) == LOW);
@@ -641,6 +653,29 @@ void fsmCmdResetDisarm() {
 
 void fsmTick() {
   uint32_t now = millis();
+
+  // 0. Process thread-safe downlink commands pushed by Core 0 (MQTT -> Core 1 FSM)
+  DownlinkCommand dlCmd;
+  while (netPopDownlinkCommand(&dlCmd)) {
+    switch (dlCmd.action) {
+      case DownlinkAction::SYNC_ORDERS:
+        storageUpsertOrder(dlCmd.order);
+        Serial.printf("[FSM/Core1] Synced order %s (%s) into LittleFS!\n",
+                      dlCmd.order.order_id, dlCmd.order.label);
+        if (s_state == BoxState::IDLE) drawIdleFooter(s_dispGrams, s_dispFillPct);
+        break;
+      case DownlinkAction::SET_PIN_HASH:
+        if (authSetSaltedHash(dlCmd.salt_hex, dlCmd.hash_hex)) {
+          Serial.println("[FSM/Core1] Updated salted Homeowner PIN hash via MQTT!");
+        }
+        break;
+      case DownlinkAction::REMOTE_UNLOCK:       fsmCmdRemoteUnlock();      break;
+      case DownlinkAction::REMOTE_COD_OVERRIDE: fsmCmdRemoteCodOverride(); break;
+      case DownlinkAction::REMOTE_REOPEN:       fsmCmdRemoteReopen();      break;
+      case DownlinkAction::COD_PAID:            fsmCmdCodPaidAck();        break;
+      default: break;
+    }
+  }
 
   // 1. Revert temporary RGB flashes
   if (s_ringRevertMs != 0 && deadlineReached(now, s_ringRevertMs)) {
@@ -834,15 +869,32 @@ void fsmTick() {
       break;
   }
 
-  // 6. Periodic background sensor refresh (every 200 ms)
+  // 6. Periodic background sensor refresh & Core 0 telemetry snapshot (every 200 ms)
   static uint32_t lastPollMs = 0;
+  static uint16_t lastQueueShown = 0xFFFF;
+  static bool     lastNetShown   = false;
   if (now - lastPollMs >= 200) {
     lastPollMs = now;
 
+    int g = static_cast<int>(roundf(scaleReadLiveGrams()));
+    uint8_t fill = sensorsReadBayFillPercent();
+
+    TelemetrySnapshot snap;
+    strncpy(snap.state, fsmGetStateName(s_state), sizeof(snap.state) - 1);
+    snap.state[sizeof(snap.state) - 1] = '\0';
+    snap.weight_g     = static_cast<float>(g);
+    snap.fill_pct     = fill;
+    snap.hatch_closed = s_hatchClosed;
+    snap.batt_v       = netIsOfflineMode() ? 11.8f : 12.4f; // Reflects 3S UPS battery discharge during outage
+    netUpdateTelemetrySnapshot(snap);
+
+    uint16_t qNow = storageGetQueueCount();
+    bool netNow   = netIsWifiConnected() || netIsMqttConnected();
     if (s_state == BoxState::IDLE || s_state == BoxState::DROP_OPEN || s_state == BoxState::USER_COLLECT) {
-      int g = static_cast<int>(roundf(scaleReadLiveGrams()));
-      uint8_t fill = sensorsReadBayFillPercent();
-      if (abs(g - s_dispGrams) >= 3 || abs((int)fill - s_dispFillPct) >= 2) {
+      if (abs(g - s_dispGrams) >= 3 || abs((int)fill - s_dispFillPct) >= 2 ||
+          qNow != lastQueueShown || netNow != lastNetShown) {
+        lastQueueShown = qNow;
+        lastNetShown   = netNow;
         drawIdleFooter(g, fill);
       }
     }

@@ -2,7 +2,20 @@
 #include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <esp_system.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <string.h>
+
+static SemaphoreHandle_t s_fsMutex = nullptr;
+
+struct FsLockGuard {
+  FsLockGuard() {
+    if (s_fsMutex) xSemaphoreTakeRecursive(s_fsMutex, portMAX_DELAY);
+  }
+  ~FsLockGuard() {
+    if (s_fsMutex) xSemaphoreGiveRecursive(s_fsMutex);
+  }
+};
 
 static const char* ORDERS_FILE = "/orders.json";
 static const char* QUEUE_FILE  = "/queue.jsonl";
@@ -120,6 +133,7 @@ static bool loadOrders() {
 }
 
 bool storageResetSeedOrders() {
+  FsLockGuard lock;
   s_orderCount = 0;
 
   // Parcel A: Prepaid USB-C Hub
@@ -152,6 +166,10 @@ bool storageResetSeedOrders() {
 }
 
 bool storageInit() {
+  if (!s_fsMutex) {
+    s_fsMutex = xSemaphoreCreateRecursiveMutex();
+  }
+  FsLockGuard lock;
   // formatOnFail = true formats LittleFS automatically on very first boot
   s_fsReady = LittleFS.begin(true);
   if (!s_fsReady) {
@@ -175,9 +193,13 @@ bool storageInit() {
 
 bool storageIsReady() { return s_fsReady; }
 
-uint8_t storageGetOrderCount() { return s_orderCount; }
+uint8_t storageGetOrderCount() {
+  FsLockGuard lock;
+  return s_orderCount;
+}
 
 uint8_t storageCountPendingOrders() {
+  FsLockGuard lock;
   uint8_t count = 0;
   for (uint8_t i = 0; i < s_orderCount; i++) {
     if (!s_orders[i].consumed) count++;
@@ -186,6 +208,7 @@ uint8_t storageCountPendingOrders() {
 }
 
 bool storageFindByBarcode(const char* scannedCode, CachedOrder* outOrder, bool* outAlreadyConsumed) {
+  FsLockGuard lock;
   if (outAlreadyConsumed) *outAlreadyConsumed = false;
   if (!scannedCode || scannedCode[0] == '\0') return false;
 
@@ -205,6 +228,7 @@ bool storageFindByBarcode(const char* scannedCode, CachedOrder* outOrder, bool* 
 }
 
 bool storageFindPendingByOtp(const char* otpPin, CachedOrder* outOrder) {
+  FsLockGuard lock;
   if (!otpPin || otpPin[0] == '\0') return false;
   for (uint8_t i = 0; i < s_orderCount; i++) {
     if (!s_orders[i].consumed &&
@@ -218,6 +242,7 @@ bool storageFindPendingByOtp(const char* otpPin, CachedOrder* outOrder) {
 }
 
 bool storageMarkOrderConsumed(const char* orderId) {
+  FsLockGuard lock;
   if (!orderId) return false;
   for (uint8_t i = 0; i < s_orderCount; i++) {
     if (strcmp(s_orders[i].order_id, orderId) == 0) {
@@ -229,6 +254,7 @@ bool storageMarkOrderConsumed(const char* orderId) {
 }
 
 bool storageUpsertOrder(const CachedOrder& order) {
+  FsLockGuard lock;
   for (uint8_t i = 0; i < s_orderCount; i++) {
     if (strcmp(s_orders[i].order_id, order.order_id) == 0) {
       s_orders[i] = order;
@@ -243,6 +269,7 @@ bool storageUpsertOrder(const CachedOrder& order) {
 }
 
 void storagePrintOrdersToSerial() {
+  FsLockGuard lock;
   Serial.println("--- LittleFS /orders.json ---");
   for (uint8_t i = 0; i < s_orderCount; i++) {
     const CachedOrder& o = s_orders[i];
@@ -257,6 +284,7 @@ void storagePrintOrdersToSerial() {
 // Offline Store-and-Forward Event Ring Buffer (/queue.jsonl)
 // ============================================================================
 uint16_t storageGetQueueCount() {
+  FsLockGuard lock;
   if (!s_fsReady || !LittleFS.exists(QUEUE_FILE)) return 0;
   File f = LittleFS.open(QUEUE_FILE, "r");
   if (!f) return 0;
@@ -303,6 +331,7 @@ bool storageEnqueueEvent(const char* type,
                          const char* detail,
                          char* outUuid,
                          size_t outUuidLen) {
+  FsLockGuard lock;
   if (!s_fsReady) return false;
   pruneOldestQueueLineIfFull();
 
@@ -335,6 +364,7 @@ bool storageEnqueueEvent(const char* type,
 }
 
 bool storagePeekNextEvent(QueuedEvent* outEvt) {
+  FsLockGuard lock;
   if (!s_fsReady || !outEvt || !LittleFS.exists(QUEUE_FILE)) return false;
   File f = LittleFS.open(QUEUE_FILE, "r");
   if (!f) return false;
@@ -365,6 +395,7 @@ bool storagePeekNextEvent(QueuedEvent* outEvt) {
 }
 
 bool storagePopEventByUuid(const char* eventUuid) {
+  FsLockGuard lock;
   if (!s_fsReady || !eventUuid || !LittleFS.exists(QUEUE_FILE)) return false;
 
   File in = LittleFS.open(QUEUE_FILE, "r");
@@ -397,6 +428,7 @@ bool storagePopEventByUuid(const char* eventUuid) {
 }
 
 void storagePrintQueueToSerial() {
+  FsLockGuard lock;
   Serial.printf("--- LittleFS /queue.jsonl (%u events) ---\n", storageGetQueueCount());
   if (!s_fsReady || !LittleFS.exists(QUEUE_FILE)) return;
   File f = LittleFS.open(QUEUE_FILE, "r");
@@ -413,6 +445,7 @@ void storagePrintQueueToSerial() {
 }
 
 bool storageClearQueue() {
+  FsLockGuard lock;
   if (!s_fsReady) return false;
   if (LittleFS.exists(QUEUE_FILE)) {
     return LittleFS.remove(QUEUE_FILE);
