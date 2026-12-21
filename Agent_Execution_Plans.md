@@ -2,7 +2,7 @@
 
 > **Purpose of This Document:** This is the master step-by-step implementation playbook and live progress tracker for building the entire **Smart Parcel Drop-Box** cyber-physical system without missing a single wire, state transition, security check, or API endpoint.
 >
-> **How to Guide the Agent:** Simply tell the agent **`"Start EP-01"`** (or whichever EP is next). At the end of each EP, the agent also updates [`Wokwi_Developer_Guide.md`](Wokwi_Developer_Guide.md) with what was implemented, what is mocked, and what teammates should test. Once confirmed working, the agent marks that EP `[x]` here and moves to the next EP only when you say **`"Proceed to EP-02"`**.
+> **How to Guide the Agent:** Simply tell the agent **`"Start EP-01"`** (or whichever EP is next). At the end of **every EP moving forward (EP-03 onward)**, the agent **automatically launches an independent QA Verification Subagent** to audit the code, wiring, contracts, build output, and documentation before reporting completion, and appends the EP's plain-English guide to [`Wokwi_Developer_Guide.md`](Wokwi_Developer_Guide.md). Once verified, the agent marks that EP `[x]` here and waits for your go-ahead before starting the next EP.
 
 ---
 
@@ -52,8 +52,8 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 
 - [x] **EP-01:** Project Scaffolding & Wokwi Base UI/Actuator Circuit Bring-Up *(Completed & Documented in `Wokwi_Developer_Guide.md`)*
 - [x] **EP-02:** Sensors & Input HAL in Wokwi (`HX711`, `4×4` Keypad, `MPU6050`, Barcode UART & Fill Distance) *(Completed & Documented in `Wokwi_Developer_Guide.md`)*
-- [ ] **EP-03:** `LittleFS` Storage, Salted `SHA-256` Homeowner PIN Security & Offline Event Ring Buffer
-- [ ] **EP-04:** Deterministic 10-State FSM & Scannable Cryptographic COD Payment QR on TFT
+- [x] **EP-03:** `LittleFS` Storage, Salted `SHA-256` Homeowner PIN Security & Offline Event Ring Buffer *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
+- [x] **EP-04:** Deterministic 10-State FSM & Scannable Cryptographic COD Payment QR on TFT *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
 - [ ] **EP-05:** Cloud Backend API, PostgreSQL Schema & MQTT Broker Stack (`backend/`)
 - [ ] **EP-06:** Scannable QR Payment-on-Delivery Verification & Digital Escrow Receipt Flow (`/pay/claim`)
 - [ ] **EP-07:** Wokwi Wi-Fi Cloud Sync, Offline Store-and-Forward Flush & Dual-Core FreeRTOS Pinning
@@ -107,7 +107,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-03: `LittleFS` Storage, Salted `SHA-256` Homeowner PIN Security & Offline Event Ring Buffer
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-02`
 - **Objective:** Implement persistent offline-first flash storage on `LittleFS` so tracking orders, CONSUMED replay-protection flags, salted Homeowner PIN hashes, and offline delivery events survive power resets.
 - **Files to Create / Update:**
@@ -129,7 +129,7 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 ---
 
 ### EP-04: Deterministic 10-State FSM & Scannable Cryptographic COD Payment QR on TFT
-- **Status:** `[ ] PENDING`
+- **Status:** `[x] COMPLETED`
 - **Dependencies:** `EP-03`
 - **Objective:** Implement the complete cyber-physical brain of the drop-box—enforcing hardware hatch + delta-weight interlocks and rendering a real, smartphone-scannable cryptographic Payment-on-Delivery QR code on the Wokwi TFT display.
 - **Files to Create / Update:**

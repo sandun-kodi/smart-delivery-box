@@ -1,7 +1,7 @@
 # Smart Parcel Drop-Box — Wokwi Developer Setup & Testing Guide
 
 > **Living Team Document:** This guide explains how any team member can clone/open the project, run the **Wokwi ESP32-S3 simulation**, understand **what is real firmware vs. what is mocked hardware**, and verify each Execution Plan (**EP**) step by step.  
-> *(Currently covers up to **EP-02**. A new section is appended after each EP is completed.)*
+> *(Currently covers up to **EP-04**. A new section is appended after each EP is completed.)*
 
 ---
 
@@ -123,4 +123,78 @@ Rebuild (`pio run` inside `firmware/`) and start the Wokwi simulator, then verif
 
 ---
 
-*(Next sections — `EP-03` onward — will be added here as each EP is implemented.)*
+### EP-03: `LittleFS` Flash Storage, Salted `SHA-256` Homeowner PIN Security & Offline Event Queue
+
+#### A. What Is Implemented (100% Real Production Firmware)
+- **Persistent Order Cache (`storage_manager.h/.cpp` → `/orders.json` in `LittleFS`):** Stores expected Daraz tracking orders (`order_id`, `label`, expected weight range `w_min_g–w_max_g`, `is_cod`, `cod_amount_lkr`, `otp_pin`, and `PENDING / CONSUMED` anti-replay status) right inside ESP32-S3 flash memory. Automatically seeds Kasun's 2 default scenario orders on first boot:
+  - `DEX-LK-884102` — USB-C Hub (`Prepaid`, `150–400 g`, Courier OTP `441102`)
+  - `DEX-LK-884199` — Mechanical Keyboard (`COD 12,500 LKR`, `900–1350 g`, Courier OTP `441199`)
+  - Supports both **exact** and **Daraz substring** barcode matching (so extra carrier prefix/suffix digits still match cleanly!).
+- **Salted `SHA-256` Homeowner PIN Auth (`security_auth.h/.cpp` → `/auth.json`):** Uses the ESP32-S3's hardware-accelerated `mbedtls_sha256` engine + a random 16-byte salt (`esp_random()`) and constant-time comparison so the plaintext PIN is **never stored anywhere in flash**. Default test PIN is **`258036`**. Enforces a **60-second keypad lockout + Red Siren alarm** after **5 consecutive wrong PIN attempts**.
+- **Offline Store-and-Forward Event Ring Buffer (`/queue.jsonl` + `/meta.json`):** Every PIN unlock, courier OTP match, barcode match, and tamper/lockout alert is written atomically to flash with an RFC-4122 hardware-TRNG **UUID** and persistent **monotonic sequence number** (`seq = 1, 2, 3...`), capped at 64 events so flash never overflows.
+
+#### B. What Is Mocked vs. Real in `EP-03`
+- **100% Real Embedded Software:** `LittleFS` flash storage, `mbedtls` hardware `SHA-256`, hardware TRNG UUIDs, constant-time PIN verification, and the 60-second brute-force lockout all run natively on the emulated `ESP32-S3` flash—zero mocking!
+- **One Wokwi Note on Persistence:** Pressing the **ESP32-S3 Reset (`RST`) button** inside a running Wokwi session keeps `LittleFS` flash intact so you can watch your saved orders and event queue survive a reboot! *(Stopping and restarting the whole Wokwi simulator tab starts from a fresh flash image, which automatically re-seeds the 2 default orders and re-hashes `258036`.)*
+
+#### C. What to Try Out (Step-by-Step `EP-03` Test Checklist)
+Rebuild (`pio run` inside `firmware/`) and launch Wokwi, then verify these **5 checks**:
+
+1. **Correct Homeowner PIN (`258036#`):**
+   - **Action:** Click **`2 → 5 → 8 → 0 → 3 → 6 → #`** on the virtual `4×4` keypad.
+   - **Expected:** Verifies in `< 5 ms` (Serial prints exact microseconds, e.g., `PIN VERIFIED in ~120 us`), turns the Green `LOCK` LED ON for 3 seconds, shows **`PIN OK!`**, and increments **`Queue: 1`** on the TFT screen.
+2. **Courier One-Time Delivery PIN (`441199#`):**
+   - **Action:** Click **`4 → 4 → 1 → 1 → 9 → 9 → #`** on the keypad.
+   - **Expected:** Matches Kasun's COD order (`DEX-LK-884199`), unlocks the door for 3 seconds, shows **`OTP MATCH!`**, and appends a `COURIER_OTP_MATCH` event to `/queue.jsonl`.
+3. **5-Try Brute-Force Lockout & Tamper Siren:**
+   - **Action:** Enter any wrong PIN (e.g., `1 1 1 1 #`) **5 times in a row**.
+   - **Expected:** Attempts 1–4 warn **`WRONG PIN (1/5)` … `(4/5)`**. On the **5th wrong attempt**, the keypad locks out with a live **`KEYPAD LOCKED OUT: 60s`** countdown, fires the Red **`SIREN`** LED + Red RGB ring, and appends a `PIN_LOCKOUT_TAMPER` event to `/queue.jsonl`. *(Press **`D`** on the keypad or **`0`** in Serial to clear lockout early.)*
+4. **Barcode Cache Matching (`DEX-LK-884199` vs. Unknown ID):**
+   - **Action:** Type **`DEX-LK-884199`** (+ `Enter`) in the Serial Monitor, then type **`FAKE-999999`** (+ `Enter`).
+   - **Expected:** `DEX-LK-884199` plays a double beep and displays **`DEX-LK-884199 [COD 12500]`**; `FAKE-999999` buzzes and displays **`UNKNOWN TRACKING ID`**.
+5. **Inspect `LittleFS` Flash & Reboot Persistence (`s`):**
+   - **Action:** Type **`s`** (+ `Enter`) in the Serial Monitor to inspect `/orders.json`, `/auth.json` *(confirming no plaintext `258036` is stored!)*, and `/queue.jsonl`. Then click the small **`RST`** button on the virtual `ESP32-S3` board and type **`s`** again.
+   - **Expected:** All queued events and sequence numbers survive the reboot cleanly! *(Type **`r`** anytime to restore seed orders and clear the queue.)*
+
+---
+
+### EP-04: Full 10-State Deterministic FSM & Scannable Cryptographic COD Payment QR
+
+#### A. What Is Implemented (Complete Offline Digital Twin — Zero Physical Cash!)
+- **Cryptographic `HMAC-SHA256` COD QR Generator & TFT Renderer (`qr_payment.h/.cpp`):**
+  - After physical hatch closure **and** weight validation pass on a COD delivery, the `ESP32-S3` generates a random 8-hex-char anti-replay `nonce`, signs `"box_id|order_id|cod_lkr|delta_w_g|ts|nonce"` using `HMACBuilder` (`HMAC-SHA256`), and builds the compact settlement URL (`http://pay.smartbox.lk/pay/claim?b=BOX-14&o=...&a=12500&w=1310&t=...&n=...&s=...`).
+  - Encodes that URL with Nayuki's ISO-18004 `qrcodegen` (ECC Level M) and renders a high-contrast, pure black-and-white **smartphone-scannable 2D QR code** inside a white quiet-zone card on the `240×320` TFT screen (`DELIVERY VERIFIED - COD QR`).
+- **Complete 10-State Deterministic FSM (`fsm_controller.h/.cpp`):**
+  - `IDLE` → Ready Blue ring; accepts courier barcodes, courier OTPs (`441102#` / `441199#`), or homeowner 6-digit PIN (`258036#`).
+  - `SESSION_BUILD` → Amber 4-second multi-parcel batch window (sums combined `[W_min,total, W_max,total]` and total COD LKR; ignores duplicate scans; `#` locks immediately).
+  - `DROP_OPEN` → Green ring; unlocks front door solenoid (`GPIO 40`) and waits for hatch open → close transition (with 45s open-door reminder).
+  - `VERIFY_WEIGHT` → Waits `700 ms`, takes 15-sample trimmed-mean $\Delta W = W_{\text{after}} - W_{\text{before}}$ (`spread <= 5 g`); routes to `PROOF_CAPTURE` (pass), `MISMATCH_HOLD` (out of bounds), or `TAMPER_ALERT` ($\Delta W < -20\text{ g}$ theft!).
+  - `PROOF_CAPTURE` → Pulses internal white flash (`80 ms`) + captures `4 KB` PoD JPEG, marks batch orders **`CONSUMED`** in `LittleFS` (blocking replay attacks), logs `BATCH_DELIVERY`, and enters **`COD_QR_DISPLAY`** (if COD) or `IDLE` (if prepaid).
+  - `COD_QR_DISPLAY` → Displays the scannable COD Payment QR for `60 s` (or until `#` pressed / `PAID` ack received).
+  - `MISMATCH_HOLD` → **Strictly suppresses the COD Payment QR**, turns ring Red, captures evidence photo, and awaits homeowner `OVERRIDE` (`REMOTE_COD_OVERRIDE`), `REOPEN` (`REMOTE_REOPEN`), or `*` / 60s dispute cancel.
+  - `USER_COLLECT` → Unlocks hatch for homeowner PIN pickup; upon close confirms remaining weight (`< 30 g` → `AVAILABLE`).
+  - `TAMPER_ALERT` → Fires Red Siren + evidence photo on `MPU6050` shock (`> 2.2 g`), parcel theft ($\Delta W < -20\text{ g}$), or 5 wrong PINs.
+
+#### B. What Is Mocked vs. Real in `EP-04`
+- **100% Real Embedded FSM & Scannable QR:** The state machine, `HMAC-SHA256` signature, and ISO-18004 QR code rendered on the virtual `ILI9341` screen are real—you can literally **point your real smartphone camera at your laptop monitor** and scan the signed URL right off the Wokwi display!
+- **Temporary Serial Hooks for Cloud Commands (Replaced by MQTT in `EP-07`):** Before we build the backend in `EP-05`/`EP-06`, you can simulate remote cloud commands by typing **`OVERRIDE`**, **`REOPEN`**, **`PAID`**, or **`UNLOCK`** in the Wokwi Serial Monitor.
+
+#### C. What to Try Out (Step-by-Step `EP-04` Test Checklist — 4 Complete Scenarios!)
+Rebuild (`pio run` inside `firmware/`) and launch Wokwi, then run these **4 scenarios**:
+
+1. **Test A — Multi-Parcel + Scannable COD Payment QR (Happy Path):**
+   - **Action:** Type **`DEX-LK-884102`** (+ `Enter`) in Serial → within 4 seconds type **`DEX-LK-884199`** (+ `Enter`) → press **`#`** on the keypad. Now slide **`PARCEL DOOR SWITCH`** Open, drag the **`HX711`** weight slider to **`1.31 kg`**, and slide the Door Switch Closed.
+   - **Expected:** Box weighs `1310 g` (inside `[1050, 1750] g`), pulses the White **`FLASH`** LED, turns the RGB ring **Green**, and draws a sharp **COD Payment QR Code** (`COD: 12500 LKR | +1310g`) on the screen! **Point your real phone camera at the Wokwi screen** — your phone decodes the full signed `http://pay.smartbox.lk/pay/claim?...` URL! Press **`#`** (or type **`PAID`**) to finish.
+2. **Test B — Anti-Replay Protection:**
+   - **Action:** Type **`DEX-LK-884199`** (+ `Enter`) again in Serial.
+   - **Expected:** Reject buzz + red header **`REPLAY BLOCKED: CONSUMED!`** — the door stays locked.
+3. **Test C — Empty-Box Fraud Guard (`MISMATCH_HOLD` Suppresses QR) + Remote Override:**
+   - **Action:** Type **`r`** (+ `Enter`) to reset seed orders, set scale to `0 kg`, scan **`DEX-LK-884199`**, wait 4s (or press `#`), open hatch, drag scale to **`0.20 kg`** (`200 g`, way below `900 g`!), and close hatch.
+   - **Expected:** Enters **`MISMATCH_HOLD`** — RGB ring turns **Red**, screen says **`QR BLOCKED`** (*Expected 900–1350g vs Measured 200g*), and **no COD QR is shown**. Now type **`OVERRIDE`** (+ `Enter`) in Serial → box approves the override and immediately displays the scannable COD Payment QR!
+4. **Test D — Homeowner PIN Parcel Collection:**
+   - **Action:** Return to `IDLE` (`#`), then click **`2 5 8 0 3 6 #`** on the keypad → slide hatch Open → drag scale slider back to **`0.00 kg`** → slide hatch Closed.
+   - **Expected:** Unlocks for **`USER_COLLECT`**, logs `PARCELS_COLLECTED (Bay AVAILABLE)`, and returns cleanly to **`IDLE`**.
+
+---
+
+*(Next sections — `EP-05` onward — will be added here as each EP is implemented.)*

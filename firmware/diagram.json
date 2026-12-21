@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "author": "CO3060 Smart Parcel Drop-Box Team (EP-02)",
+  "author": "CO3060 Smart Parcel Drop-Box Team (EP-04)",
   "editor": "wokwi",
   "parts": [
     {
@@ -9,7 +9,7 @@
       "top": -240,
       "left": -280,
       "attrs": {
-        "text": "SMART PARCEL DROP-BOX (EP-02 SENSORS & INPUT HAL)\nClick Keypad, drag Scale/IMU/Fill sliders, or type DEX-LK-884199 in Serial!"
+        "text": "SMART PARCEL DROP-BOX (EP-04 10-STATE FSM & SCANNABLE COD QR)\nScan DEX-LK-884102 + DEX-LK-884199 -> Drop 1.31kg -> Scan QR on Screen!"
       }
     },
     {
@@ -80,7 +80,7 @@
       "id": "lbl_keypad",
       "top": 100,
       "left": 475,
-      "attrs": { "text": "4x4 USER PIN KEYPAD\n(*=Clear, #=Enter, A=Tare, C=Cam)" }
+      "attrs": { "text": "4x4 USER PIN KEYPAD\n(*=Clear, #=Enter/Done, A=Tare, D=Disarm)" }
     },
     {
       "type": "wokwi-membrane-keypad",
