@@ -61,6 +61,17 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 - [x] **EP-09:** Multi-Box Fleet Admin Dashboard & 50-Node Virtual Apartment Fleet Simulator *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
 - [x] **EP-10:** Physical Hardware HAL Swap (`OV2640` DVP + `VL53L0X` + `ST7789`) & 5 Benchtop Stress Tests *(Completed, QA-Verified & Documented in `Wokwi_Developer_Guide.md`)*
 
+### Phase 2: Post-Simulation — Real Hardware, Enclosure & Final Viva Tracker (`EP-11` to `EP-17`)
+*(Legend: `👤 Hands-On` = physical work you & your team do | `🤖 Agent` = code, tuning, debugging & docs the AI agent does for you)*
+
+- [ ] **EP-11:** Full Manual Simulation Verification & UX Polish (`👤 + 🤖`)
+- [ ] **EP-12:** Hardware BOM Finalization, Local Sourcing & Multimeter Incoming Check (`👤 + 🤖`)
+- [ ] **EP-13:** Power Rail First & Part-by-Part Breadboard Bring-Up (5 Benchtop Tests) (`👤 + 🤖`)
+- [ ] **EP-14:** Full Production Hardware Integration on Workbench & Perfboard/PCB Harness (`👤 + 🤖`)
+- [ ] **EP-15:** Cardboard Mock-Up → `380 × 320 × 240 mm` 3-Zone Enclosure Fabrication & Assembly (`👤 + 🤖`)
+- [ ] **EP-16:** Reliability Burn-In, Viva Network Setup & Real Metrics Collection (`🤖 + 👤`)
+- [ ] **EP-17:** Final CO3060 Report, Presentation Slides & Live Viva Demo Rehearsal (`🤖 + 👤`)
+
 ---
 
 ## Detailed Execution Plans (Step-by-Step)
@@ -248,3 +259,155 @@ All peripheral pins intentionally avoid `GPIO 4–13, 15–18` (reserved for the
 - **User Verification Gate (Ready for Final `380 × 320 × 240 mm` Enclosure!):**
   - All 5 benchtop unit tests pass with zero brownout resets → flash `[env:esp32s3_hardware]` → complete the full end-to-end physical delivery + real PoD camera upload + IPS QR phone payment + PIN unlock on the bench → proceed to cardboard mock-up and laser-cut case assembly!
 - **Prompt to Trigger:** `"Proceed to EP-10"`
+
+---
+
+## Phase 2: What to Do After EP-10 (Physical Hardware, Case Build & Final Viva)
+
+All software, simulation, cloud backend, web apps, and hardware drivers (`EP-01` to `EP-10`) are now complete. Follow **`EP-11` through `EP-17`** in exact order to turn this into a rock-solid physical prototype without frying parts or getting stuck.
+
+> **Golden Rule of Hardware Bring-Up:** **Never wire everything together on Day 1.** Power and verify **one subsystem at a time**, so if anything doesn't work, you immediately know which single wire caused it!
+
+---
+
+### EP-11: Full Manual Simulation Verification & UX Polish (`👤 You` + `🤖 Agent`)
+- **Status:** `[ ] NEXT STEP`
+- **Goal:** Before spending money on physical hardware, personally walk through the entire system in Wokwi + your browser to make sure every flow feels right to you and your teammates.
+- **Step-by-Step Checklist:**
+  1. 👤 Follow [`Manual_Testing_Guide.md`](Manual_Testing_Guide.md) **Tests 0 through 8** from top to bottom.
+  2. 👤 Test the real smartphone QR scan flow (start `uvicorn --host 0.0.0.0 --port 8000`, get your PC Wi-Fi IP from `/api/pay/lan-info`, and open the COD `/pay/claim?...` link on your phone).
+  3. 👤 Note down any text, colors, timeout durations (e.g., 4s scan window, 60s QR countdown), or UI tweaks you want improved.
+  4. 🤖 Tell the agent any fixes or polish changes you want — the agent updates the code, re-tests, and pushes to GitHub cleanly.
+- **Done When:** You and your teammates are 100% happy with the simulation demo and zero bugs remain.
+
+---
+
+### EP-12: BOM Finalization, Local Sourcing & Incoming Part Check (`👤 Team` + `🤖 Agent`)
+- **Status:** `[ ] PENDING`
+- **Goal:** Buy the exact compatible hardware parts (avoiding common look-alike traps!) and inspect them before wiring.
+- **Critical Compatibility Checklist (Verify Before Buying!):**
+  - [ ] **MCU:** `ESP32-S3-WROOM-1 CAM` **N16R8** (Must have **16 MB Flash + 8 MB Octal PSRAM** and an `OV2640` ribbon camera included — *do NOT buy old ESP32-CAM AI-Thinker!*).
+  - [ ] **Display:** `2.0" ST7789 IPS 240×320 SPI` (3.3V logic, 7-pin or 8-pin SPI breakout).
+  - [ ] **Keypad + Expander:** `4×4` tactile/weather-sealed matrix keypad + **`PCF8574`** I2C 8-bit expander module (`0x20`).
+  - [ ] **Weight Sensor:** `10 kg` aluminum bar load cell + **`HX711`** 24-bit ADC amplifier board.
+  - [ ] **Barcode Scanner:** **`GM65`** (or `GM66`) 1D/2D UART CMOS scanner module (with UART cable, configured to Auto-Induction mode).
+  - [ ] **Fill & Tamper Sensors:** **`VL53L0X`** Laser ToF breakout (`0x29`) + **`MPU6050`** 6-axis IMU (`0x68`) + **Magnetic Reed Switch** (Normally Open / door sensor).
+  - [ ] **Actuators & Lights:** `12V` electric cabinet solenoid lock (~1–1.5A), `12V` 100 dB piezo siren, `5V` active buzzer, `WS2812B` 16-LED RGB Ring, and `1W`–`3W` white LED (or 12V LED strip piece) for camera flash.
+  - [ ] **MOSFET Switching & Protection (Super Important!):** `3× IRLZ44N` (logic-level N-channel MOSFETs that turn fully ON at 3.3V — avoid `IRF540` if possible!), `3× 10 kΩ` pull-down resistors (gate-to-GND so the lock NEVER clicks open during boot!), `3× 220 Ω` gate resistors, and `2× 1N4007` flyback diodes (across solenoid & siren coils to stop voltage spikes from resetting the ESP32-S3!).
+  - [ ] **Power & UPS:** `12V 3A` AC/DC adapter, `3× 18650` Li-Ion cells + `3S` holder + `3S 20A BMS` board, and a **`5V 3A` DC-DC Buck Converter** (`XL4015` or `MP1584`/`LM2596` module) + `1000 µF 16V` electrolytic capacitor on the 12V rail.
+  - [ ] **Extras:** Multimeter, breadboards, solid jumper wires, perfboard + screw terminals, soldering kit, and a **known calibration weight** (e.g., a sealed `500 g` or `1 kg` sugar/rice packet or gym plate).
+- **🤖 How the Agent Can Help:** Share photos or links of parts you find at Sri Lankan shops (Tronic.lk, Scion, Duino.lk, Senith) and ask the agent *"Is this exact board compatible with our pins.h?"* before paying!
+- **Done When:** Every component is on your desk and visually verified against the checklist above.
+
+---
+
+### EP-13: Power Rail First & Part-by-Part Breadboard Bring-Up (`👤 Hands-On` + `🤖 Agent`)
+- **Status:** `[ ] PENDING`
+- **Goal:** Wire and verify **one component at a time** on your desk using the 5 benchtop sketches already created in `hardware/`.
+
+#### Stage 13.1 — Power & UPS Safety Check (NO ESP32 Connected Yet!)
+1. 👤 Connect the `12V` adapter + `3S 18650` BMS pack to the `5V` Buck Converter input.
+2. 👤 **Multimeter Check (Mandatory!):** Measure the Buck Converter output with a multimeter and turn its brass trimpot until it reads **`5.00 V`** (never above `5.15 V`!).
+3. 👤 Unplug the `12V` wall adapter and confirm the output stays rock-solid at **`5.00 V`** from the `3S 18650` batteries.
+
+#### Stage 13.2 — Test #1: ESP32-S3-CAM + Octal PSRAM + OV2640 Camera
+1. 👤 Plug the bare `ESP32-S3-CAM` into your PC via USB-C and connect the `OV2640` ribbon cable + white flash LED (`GPIO 41` via MOSFET).
+2. 👤 Flash `hardware/01_ov2640_dvp_psram_test/01_ov2640_dvp_psram_test.ino`.
+3. **Pass Check:** Serial Monitor prints `[PASS] Octal PSRAM detected` and `[PASS] Captured SVGA JPEG ... (SOI=OK, EOI=OK)` in `< 80 ms`.
+
+#### Stage 13.3 — Test #2: Shared I2C0 Bus (`GPIO 1 SDA` / `GPIO 2 SCL`)
+1. 👤 Wire **common GND** and `3.3V` power, then attach I2C devices **one by one** to `GPIO 1` (SDA) and `GPIO 2` (SCL):
+   - First `MPU6050` → flash `hardware/02_shared_i2c_scanner/` → confirm `0x68` appears.
+   - Add `VL53L0X` → confirm `0x29` + `0x68` appear.
+   - Add `PCF8574` (+ 4×4 keypad rows `P0–P3`, cols `P4–P7`) → confirm `0x20` + `0x29` + `0x68` all appear cleanly!
+
+#### Stage 13.4 — Test #3: 2.0" `ST7789` IPS Display & Smartphone QR Scan
+1. 👤 Wire `ST7789` to `SPI2`: `SCK → GPIO 21`, `MOSI → GPIO 14`, `CS → GPIO 47`, `DC → GPIO 48`, `VCC → 3.3V`, `GND → GND`, `BLK → 3.3V`.
+2. 👤 Put your PC's Wi-Fi IP (`GET /api/pay/lan-info`) into `TEST_PAY_HOST` inside `hardware/03_st7789_qr_scan_test/` and flash it.
+3. **Pass Check:** Hold your real phone camera in front of the `2.0"` screen under room light → it decodes the QR in `< 1 second` and opens the verified COD payout page!
+
+#### Stage 13.5 — Test #4: `GM65` Barcode Scanner (`UART1`)
+1. 👤 Wire `GM65` power (`5V` or `3.3V` per module label), `GM65 TX → ESP32 GPIO 44 (RX1)`, `GM65 RX → ESP32 GPIO 43 (TX1)`, and buzzer on `GPIO 45`.
+2. 👤 Flash `hardware/04_gm65_uart1_test/` and scan any real Daraz shipping barcode (or a barcode on your phone screen).
+3. **Pass Check:** Serial prints `[PASS] Scanned Barcode: '...'` and buzzer beeps! *(If nothing prints, swap TX/RX wires or scan the GM65 "UART Output + Auto-Induction + 9600 Baud" config barcodes from its datasheet.)*
+
+#### Stage 13.6 — Test #5: `HX711` Scale Calibration + 50-Cycle Solenoid/UPS Stress
+1. 👤 Mount the `10 kg` aluminum bar load cell between two small scrap-wood planks using **M4/M5 spacers** so the middle strain gauge flexes freely without touching the wood!
+2. 👤 Wire `HX711` (`DOUT → GPIO 38`, `SCK → GPIO 39`, `VCC → 3.3V`) and wire the `12V` solenoid MOSFET (`GPIO 40`, with `10 kΩ` gate pull-down and **`1N4007` diode reversed across the solenoid coil!**).
+3. 👤 Flash `hardware/05_hx711_cal_and_50cycle_ups_stress/`:
+   - Empty platform → type `TARE`.
+   - Place a known weight (e.g., `500 g` sugar pack) → type `CAL 500` → **write down the printed `SCALE_COUNTS_PER_GRAM` value!**
+   - Type `STRESS 50` and **unplug the 12V wall adapter halfway through**!
+4. **Pass Check:** Completes all 50 solenoid + flash cycles with **ZERO brownout resets** (`Last Reset Reason` never becomes `15`).
+- **🤖 How the Agent Can Help:** Paste any Serial Monitor error or wiring photo anytime — the agent will diagnose pin swaps, I2C pull-ups, display rotation/color inversion (`tft.invertDisplay`), or calibration numbers instantly!
+
+---
+
+### EP-14: Full Production Hardware Integration on Workbench (`👤 Hands-On` + `🤖 Agent`)
+- **Status:** `[ ] PENDING`
+- **Goal:** Run the **real full Smart Drop-Box firmware (`[env:esp32s3_hardware]`)** on your workbench with all components wired together *before* building the enclosure.
+- **Step-by-Step Checklist:**
+  1. 🤖 Update 2 small hardware config values (the agent can do this for you once you give the numbers):
+     - Paste your measured `SCALE_COUNTS_PER_GRAM` into `firmware/src/hal_scale.cpp`.
+     - Set your Wi-Fi SSID/password (e.g., your phone hotspot or lab router) and PC LAN IP (`192.168.x.x`) in `firmware/src/net_manager.cpp` and `qrSetPaymentHost(...)`.
+  2. 👤 Flash the full production firmware:
+     ```powershell
+     cd firmware
+     pio run -e esp32s3_hardware -t upload
+     ```
+  3. 👤 Run a **complete real-world test on the table**:
+     - Scan a real Daraz label with `GM65` → solenoid clicks open → place a real item on the scrap-wood scale → close the reed switch magnet → white LED flashes → **real `OV2640` photo appears in your Web App (`http://localhost:8000/`)** → scan the COD QR off the real `ST7789` screen with your phone → tap **Claim Instant Payout** → screen auto-dismisses → enter `258036#` on the real `4×4` keypad → solenoid unlocks!
+  4. 👤 **Move off loose breadboards!** Solder the `ESP32-S3-CAM`, `3× IRLZ44N` MOSFETs, flyback diodes, pull-down resistors, and `5V` buck converter onto a neat **perfboard (or custom KiCad PCB)** using **screw terminals / JST connectors** so wires never shake loose inside the box.
+- **Done When:** Every single feature works reliably on the soldered board on your desk.
+
+---
+
+### EP-15: Cardboard Mock-Up → `380 × 320 × 240 mm` Enclosure Build (`👤 Fabrication` + `🤖 Agent`)
+- **Status:** `[ ] PENDING`
+- **Goal:** Build the clean, weather-resistant 3-zone physical drop-box (`380 mm H × 320 mm W × 240 mm D`) matching [`Smart_Parcel_DropBox_Updated.png`](Smart_Parcel_DropBox_Updated.png).
+
+#### Stage 15.1 — Cheap 1:1 Cardboard Prototype (Saves Costly Cutting Mistakes!)
+1. 👤 Tape together a quick cardboard box (`380 × 320 × 240 mm`) and test-fit:
+   - **Zone A (Top Sealed Electronics Vault, ~75 mm tall):** Holds the soldered perfboard, `3S 18650` UPS pack, `GM65` angled downward (~20°), and `OV2640` + white LED + `VL53L0X` looking down through a clear acrylic window into the parcel bay.
+   - **Zone B (Front Door Panel):** Holds the `2.0" ST7789` behind a clear acrylic splash guard, `WS2812B` RGB status ring, `4×4` keypad, and `GM65` scan window.
+   - **Zone C (Bottom Parcel Bay, ~260 mm tall):** Cantilever weighing platform mounted on the `10 kg` load cell with a **`3–5 mm` gap on all 4 sides** (crucial: if the platform rubs against any wall, weights will read wrong!).
+   - **Lock & Reed Switch:** Solenoid latch mounted inside the top frame catching the door strike plate, plus magnetic reed switch aligned to trigger when closed.
+
+#### Stage 15.2 — Final Cut, Assembly & Weather-Sealing
+1. 👤 Fabricate the final box (laser-cut `6 mm` plywood/acrylic or folded sheet metal/PVC board — whichever your university workshop has easiest access to).
+2. 👤 Mount the electronics vault in Zone A, bolt the load-cell platform in Zone C, attach hinges + solenoid latch + reed switch on the front door, and route wires through a flexible hinge sleeve with hot-glue/silicone strain relief.
+3. 👤 Seal the front display/keypad bezels with clear silicone or rubber gaskets and apply clean printed labels (*"1. Scan Barcode / 2. Drop Parcel / 3. Scan COD QR or Enter PIN"*).
+4. 👤 Power up inside the closed box, press **`A`** (or run Test #5) to verify tare stability and confirm `OV2640` lighting inside the dark bay produces a bright, clear PoD photo!
+- **🤖 How the Agent Can Help:** Generate exact panel cut-lists, laser-cut cutout dimensions (`mm`) for `ST7789`/`4×4` keypad/`GM65`, or printable front-panel graphic stickers!
+
+---
+
+### EP-16: Reliability Burn-In, Viva Network Setup & Engineering Metrics (`🤖 Agent` + `👤 You`)
+- **Status:** `[ ] PENDING`
+- **Goal:** Prove engineering rigor with real measured data (CO3060 examiners love hard numbers!) and guarantee the live demo cannot fail on Wi-Fi day.
+- **Step-by-Step Checklist:**
+  1. 👤 **Set Up a Dedicated Viva Network:** Never depend on congested university Wi-Fi during evaluation! Use a dedicated **mobile hotspot** (or portable mini-router) connecting your laptop (running FastAPI + Mosquitto + `/admin` + 50-node simulator), the physical `BOX-14`, and your demo smartphone.
+  2. 👤 **20-Drop Real-World Burn-In Test:** Perform 20 real parcel drops (light, medium, heavy, stacked multi-parcel, intentional weight mismatch, offline Wi-Fi unplug, physical knock tamper, and AC mains unplug) and log real measurements:
+     - Weight accuracy error (`±g` across `150 g – 4000 g`)
+     - End-to-end PoD photo capture + upload latency (`ms`)
+     - Smartphone QR scan & settlement latency (`s`)
+     - `3S 18650` UPS standby & active draw (`mA`) + estimated backup hours
+     - 51-box fleet telemetry throughput (`msg/s`) from `simulator/fleet_sim.py`
+  3. 🤖 Ask the agent to harden any edge cases you discover (e.g., moving Wi-Fi/HMAC credentials to a config header or adding an NVS saved tare offset if needed).
+- **Done When:** 20/20 consecutive real physical drops pass cleanly and your measured metrics table is recorded.
+
+---
+
+### EP-17: Final CO3060 Report, Presentation & 5-Minute Live Viva Demo (`🤖 Agent` + `👤 Team`)
+- **Status:** `[ ] PENDING`
+- **Goal:** Ace the final project evaluation with clear documentation, real hardware proof, and a rehearsed live demonstration.
+- **Step-by-Step Checklist:**
+  1. 🤖 **Report & Diagrams:** Ask the agent to help compile your measured `EP-16` test tables, power budget, security threat model (`HMAC-SHA256`, salted `SHA-256` PIN, QoS 1 UUID deduplication), dual-core FreeRTOS architecture, and final BOM cost breakdown (`~38,000 LKR`).
+  2. 👤 **Rehearse the 5-Minute Examiner Demo Script:**
+     - **Minute 1 (Prepaid Drop):** Examiner scans a real Daraz parcel → drops it in → sees the real internal `OV2640` photo pop up live on your laptop/phone!
+     - **Minute 2 (Digital COD QR — The Wow Moment!):** Drop a COD parcel → Box turns Green and renders the `HMAC-SHA256` QR on the `2.0"` IPS screen → **hand the examiner their own phone** to scan the QR and tap *Claim Instant Payout* → show replay protection when refreshed!
+     - **Minute 3 (Fraud Protection):** Drop a heavy water bottle for a light order → Box turns Red (`MISMATCH_HOLD`, QR blocked!) → Homeowner Portal flashes Red → tap **Approve & Show COD QR** → Box instantly turns Green!
+     - **Minute 4 (Security & Offline Power Cut):** Unplug the `12V` AC adapter (runs seamlessly on UPS!) → show 6-digit PIN unlock (`258036#`) & knock the box to show tamper alert.
+     - **Minute 5 (Horizontal Scalability):** Open `/admin` with `fleet_sim.py --boxes 50` running → show **51 live apartment boxes** alongside your physical `BOX-14`!
+  3. 👤 Record a **3-minute backup video** of the working physical box the night before evaluation (classic engineering insurance!).
+- **Done When:** Final viva completed and project submitted!
